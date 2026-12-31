@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install pinned dependencies
+        run: pip install --no-cache-dir -r requirements.txt
+
+      - name: Lint with ruff
+        run: ruff check src tests airflow/dags
+
+      - name: Run offline unit tests (no network)
+        run: pytest -v
+
+      - name: Validate dbt project syntax (offline parse)
+        env:
+          POSTGRES_HOST: localhost
+          POSTGRES_PORT: "5432"
+          POSTGRES_DB: vn_it_jobs
+          POSTGRES_USER: vn_it_jobs
+          POSTGRES_PASSWORD: ci_dummy_password
+        run: dbt parse --project-dir dbt --profiles-dir dbt

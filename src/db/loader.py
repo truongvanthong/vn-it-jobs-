@@ -57,17 +57,18 @@ def _compute_missing_rates(records: list[RawJobRecord]) -> tuple[Decimal | None,
     return salary_rate.quantize(Decimal("0.0001")), location_rate.quantize(Decimal("0.0001"))
 
 
-def run_ingestion(
-    adapter: BaseJobSourceAdapter,
+def load_records_into_raw(
+    source: str,
+    records: list[RawJobRecord],
     settings: Settings,
     dag_id: str = "manual_cli",
     dag_run_id: str | None = None,
+    run_date: date | None = None,
 ) -> IngestionSummary:
-    """Run one source adapter and idempotently append records into raw.job_postings_raw."""
+    """Idempotently append pre-extracted RawJobRecords into raw.job_postings_raw."""
     now_utc = datetime.now(UTC)
-    run_date = now_utc.astimezone(ZoneInfo(settings.tz)).date()
+    effective_run_date = run_date or now_utc.astimezone(ZoneInfo(settings.tz)).date()
     effective_dag_run_id = dag_run_id or f"{dag_id}__{now_utc.strftime('%Y%m%dT%H%M%S%fZ')}"
-    source = adapter.source_name
 
     with get_connection(settings) as conn:
         with conn.cursor() as cur:
@@ -85,7 +86,7 @@ def run_ingestion(
                     error_message = NULL
                 RETURNING run_id
                 """,
-                (dag_id, effective_dag_run_id, run_date, source, now_utc),
+                (dag_id, effective_dag_run_id, effective_run_date, source, now_utc),
             )
             row = cur.fetchone()
             if row is None:
@@ -94,7 +95,6 @@ def run_ingestion(
         conn.commit()
 
         try:
-            records = adapter.fetch_jobs()
             extracted_count = len(records)
             loaded_raw_count = 0
 
@@ -175,7 +175,7 @@ def run_ingestion(
                 run_id=run_id,
                 dag_id=dag_id,
                 dag_run_id=effective_dag_run_id,
-                run_date=run_date,
+                run_date=effective_run_date,
                 source=source,
                 status="success",
                 extracted_count=extracted_count,
@@ -202,3 +202,20 @@ def run_ingestion(
             conn.commit()
             logger.exception("Run #%d (%s) failed", run_id, source)
             raise
+
+
+def run_ingestion(
+    adapter: BaseJobSourceAdapter,
+    settings: Settings,
+    dag_id: str = "manual_cli",
+    dag_run_id: str | None = None,
+) -> IngestionSummary:
+    """Fetch from adapter and idempotently append into raw.job_postings_raw."""
+    records = adapter.fetch_jobs()
+    return load_records_into_raw(
+        source=adapter.source_name,
+        records=records,
+        settings=settings,
+        dag_id=dag_id,
+        dag_run_id=dag_run_id,
+    )

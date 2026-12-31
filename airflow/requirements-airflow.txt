@@ -1,0 +1,9 @@
+# Pinned application & dbt packages installed into Airflow image
+httpx==0.28.1
+tenacity==9.0.0
+psycopg[binary]==3.2.6
+PyYAML==6.0.2
+pydantic-settings==2.8.1
+tzdata==2025.1
+dbt-core==1.9.3
+dbt-postgres==1.9.0

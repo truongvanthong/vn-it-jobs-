@@ -26,6 +26,7 @@ class Settings(BaseSettings):
         alias="APP_USER_AGENT",
     )
     tz: str = Field(default="Asia/Ho_Chi_Minh", alias="TZ")
+    alert_webhook_url: str | None = Field(default=None, alias="ALERT_WEBHOOK_URL")
 
     @property
     def postgres_dsn(self) -> str:

@@ -1,15 +1,21 @@
 import argparse
+import json
 import logging
 import sys
+from datetime import date
+from pathlib import Path
 
 from src.config import Settings, load_yaml_config
 from src.db.connection import get_connection
 from src.db.enricher import run_feature_parsing
-from src.db.loader import run_ingestion
-from src.ingestion.base import BaseJobSourceAdapter
+from src.db.loader import load_records_into_raw, run_ingestion
+from src.ingestion.base import BaseJobSourceAdapter, RawJobRecord
 from src.ingestion.it_filter import ITJobFilter
 from src.ingestion.jobicy import JobicyAdapter
 from src.ingestion.smartrecruiters import SmartRecruitersAdapter
+from src.monitoring.report import run_daily_report
+
+SUPPORTED_SOURCES = ["smartrecruiters", "jobicy"]
 
 
 def _build_adapter(source: str, settings: Settings) -> BaseJobSourceAdapter:
@@ -40,6 +46,38 @@ def _build_adapter(source: str, settings: Settings) -> BaseJobSourceAdapter:
     raise ValueError(f"Unsupported source: {source}")
 
 
+def _cmd_extract(args: argparse.Namespace, settings: Settings) -> int:
+    adapter = _build_adapter(args.source, settings)
+    records = adapter.fetch_jobs()
+    out_path = Path(args.output)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    serialized = [rec.model_dump(mode="json") for rec in records]
+    out_path.write_text(json.dumps(serialized, ensure_ascii=False), encoding="utf-8")
+    print(f"source={args.source} extracted={len(records)} output={out_path}")
+    return 0
+
+
+def _cmd_load_raw(args: argparse.Namespace, settings: Settings) -> int:
+    in_path = Path(args.input)
+    raw_items = json.loads(in_path.read_text(encoding="utf-8"))
+    records = [RawJobRecord.model_validate(item) for item in raw_items]
+    target_date = date.fromisoformat(args.run_date) if args.run_date else None
+    summary = load_records_into_raw(
+        source=args.source,
+        records=records,
+        settings=settings,
+        dag_id=args.dag_id,
+        dag_run_id=args.dag_run_id,
+        run_date=target_date,
+    )
+    print(
+        f"run_id={summary.run_id} source={summary.source} run_date={summary.run_date} "
+        f"status={summary.status} extracted={summary.extracted_count} "
+        f"loaded_raw={summary.loaded_raw_count} skipped_dup={summary.skipped_duplicate_count}"
+    )
+    return 0
+
+
 def _cmd_ingest(args: argparse.Namespace, settings: Settings) -> int:
     adapter = _build_adapter(args.source, settings)
     summary = run_ingestion(
@@ -63,6 +101,24 @@ def _cmd_parse(args: argparse.Namespace, settings: Settings) -> int:
     print(
         f"parser_version={summary.parser_version} scanned={summary.total_scanned} "
         f"parsed={summary.parsed_count} with_salary={summary.with_salary_count}"
+    )
+    return 0
+
+
+def _cmd_report(args: argparse.Namespace, settings: Settings) -> int:
+    target_date = date.fromisoformat(args.run_date) if args.run_date else None
+    result = run_daily_report(
+        settings=settings,
+        dag_id=args.dag_id,
+        dag_run_id=args.dag_run_id,
+        run_date=target_date,
+        dbt_models_passed=args.dbt_models_passed,
+        dbt_tests_failed=args.dbt_tests_failed,
+    )
+    print(
+        f"run_date={result.run_date} total_extracted={result.total_extracted} "
+        f"total_loaded_raw={result.total_loaded_raw} stale_cleaned={result.stale_runs_cleaned} "
+        f"alerts={len(result.alerts)}"
     )
     return 0
 
@@ -116,34 +172,49 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="vn-it-jobs")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    ingest_parser = subparsers.add_parser("ingest", help="Run source ingestion into raw layer")
-    ingest_parser.add_argument(
-        "--source",
-        required=True,
-        choices=["smartrecruiters", "jobicy"],
-        help="Configured job source name",
-    )
+    extract_parser = subparsers.add_parser("extract", help="Extract raw records to JSON file")
+    extract_parser.add_argument("--source", required=True, choices=SUPPORTED_SOURCES)
+    extract_parser.add_argument("--output", required=True, help="Output JSON file path")
+
+    load_parser = subparsers.add_parser("load-raw", help="Load JSON file idempotently into raw")
+    load_parser.add_argument("--source", required=True, choices=SUPPORTED_SOURCES)
+    load_parser.add_argument("--input", required=True, help="Input JSON file path")
+    load_parser.add_argument("--dag-id", default="manual_cli")
+    load_parser.add_argument("--dag-run-id", default=None)
+    load_parser.add_argument("--run-date", default=None, help="YYYY-MM-DD")
+
+    ingest_parser = subparsers.add_parser("ingest", help="Extract and load source into raw layer")
+    ingest_parser.add_argument("--source", required=True, choices=SUPPORTED_SOURCES)
     ingest_parser.add_argument("--dag-id", default="manual_cli")
     ingest_parser.add_argument("--dag-run-id", default=None)
 
     parse_parser = subparsers.add_parser(
         "parse", help="Parse salary and skills into raw.job_extracted_features"
     )
-    parse_parser.add_argument(
-        "--force",
-        action="store_true",
-        help="Reparse all rows regardless of parser_version",
-    )
+    parse_parser.add_argument("--force", action="store_true")
+
+    report_parser = subparsers.add_parser("report", help="Run anomaly detection and ops summary")
+    report_parser.add_argument("--dag-id", default="vn_it_jobs_daily")
+    report_parser.add_argument("--dag-run-id", default=None)
+    report_parser.add_argument("--run-date", default=None, help="YYYY-MM-DD")
+    report_parser.add_argument("--dbt-models-passed", type=int, default=None)
+    report_parser.add_argument("--dbt-tests-failed", type=int, default=None)
 
     subparsers.add_parser("status", help="Show raw row counts and latest pipeline runs")
 
     args = parser.parse_args(argv)
     settings = Settings()
 
+    if args.command == "extract":
+        return _cmd_extract(args, settings)
+    if args.command == "load-raw":
+        return _cmd_load_raw(args, settings)
     if args.command == "ingest":
         return _cmd_ingest(args, settings)
     if args.command == "parse":
         return _cmd_parse(args, settings)
+    if args.command == "report":
+        return _cmd_report(args, settings)
     if args.command == "status":
         return _cmd_status(settings)
     return 1
