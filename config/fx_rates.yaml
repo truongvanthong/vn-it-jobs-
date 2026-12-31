@@ -1,0 +1,16 @@
+# Currency exchange rates to VND for salary normalization.
+# Always record effective_date when updating rates.
+effective_date: "2026-12-31"
+base_currency: "VND"
+hours_per_month: 160
+months_per_year: 12
+
+rates_to_vnd:
+  VND: 1.0
+  USD: 25400.0
+  EUR: 26600.0
+  GBP: 31800.0
+  SGD: 18700.0
+  AUD: 15800.0
+  CAD: 17700.0
+  JPY: 162.0

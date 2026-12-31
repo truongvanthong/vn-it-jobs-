@@ -1,0 +1,313 @@
+# Canonical IT skill dictionary with categories, aliases, and disambiguation patterns.
+# parser_version should be bumped whenever dictionary rules change materially.
+parser_version: "v1.0.0"
+
+skills:
+  # --- Programming Languages ---
+  - name: "Python"
+    category: "language"
+    aliases: ["python", "python3", "py3"]
+
+  - name: "Java"
+    category: "language"
+    # Word-boundary Java, explicitly excluding JavaScript
+    custom_patterns:
+      - '(?i)(?<![a-z0-9])java(?!script)(?![a-z0-9])'
+
+  - name: "JavaScript"
+    category: "language"
+    aliases: ["javascript", "ecmascript", "es6"]
+    custom_patterns:
+      - '(?i)(?<![a-z0-9.])js(?![a-z0-9])'
+
+  - name: "TypeScript"
+    category: "language"
+    aliases: ["typescript"]
+
+  - name: "SQL"
+    category: "language"
+    aliases: ["sql", "t-sql", "pl/sql", "plsql"]
+
+  - name: "Go"
+    category: "language"
+    aliases: ["golang"]
+    # Avoid matching the English verb "go" ("go to market", "good to have")
+    custom_patterns:
+      - '(?i)(?<![a-z0-9])go\s+(?:language|programming|developer|engineer|backend|microservices|lang)(?![a-z0-9])'
+      - '(?<![a-zA-Z0-9])Go(?=\s*[/,|&]\s*(?:Python|Java|Kotlin|Rust|C\+\+|C#|Node|TypeScript|JavaScript|Ruby|PHP|Scala|Kubernetes|Docker))'
+      - '(?:Python|Java|Kotlin|Rust|C\+\+|C#|Node(?:\.js)?|TypeScript|JavaScript|Ruby|PHP|Scala)\s*[/,|&]\s*Go(?![a-zA-Z0-9])'
+      - '(?:\(|\[)\s*Go\s*(?:\)|\])'
+
+  - name: "C"
+    category: "language"
+    # Avoid matching C++, C#, Objective-C, C-level, or single letter C in prose
+    custom_patterns:
+      - '(?i)(?<![a-z0-9\-])embedded\s+c(?![+#a-z0-9])'
+      - '(?i)(?<![a-z0-9\-])ansi\s+c(?![+#a-z0-9])'
+      - '(?i)(?<![a-z0-9\-])c\s+(?:language|programming)(?![a-z0-9])'
+      - '(?<![a-zA-Z0-9\-])C\s*/\s*C\+\+'
+      - '(?<![a-zA-Z0-9\-])C(?=\s*,\s*(?:C\+\+|Python|Rust|Assembly|Verilog|RTOS))'
+      - '(?:C\+\+|Python|Rust|Assembly)\s*[,/]\s*C(?![+#a-zA-Z0-9\-])'
+
+  - name: "C++"
+    category: "language"
+    aliases: ["c++", "cpp", "c/c++"]
+
+  - name: "C#"
+    category: "language"
+    aliases: ["c#", "csharp", "c-sharp"]
+
+  - name: "R"
+    category: "language"
+    aliases: ["rstudio", "r shiny", "tidyverse", "ggplot2"]
+    # Avoid matching R&D, HR, R/W, or random single letter R
+    custom_patterns:
+      - '(?i)(?<![a-z0-9])r\s+(?:programming|language)(?![a-z0-9])'
+      - '(?:Python|SQL|SAS|Scala|Julia|MATLAB)\s*(?:[,/|]|and|or)\s*R(?![&/a-zA-Z0-9])'
+      - '(?<![a-zA-Z0-9&/])R(?=\s*(?:[,/|]|and|or)\s*(?:Python|SQL|SAS|Scala|Julia|MATLAB))'
+
+  - name: "Kotlin"
+    category: "language"
+    aliases: ["kotlin"]
+
+  - name: "Swift"
+    category: "language"
+    aliases: ["swift", "swiftui"]
+
+  - name: "PHP"
+    category: "language"
+    aliases: ["php"]
+
+  - name: "Ruby"
+    category: "language"
+    aliases: ["ruby", "ruby on rails", "rails"]
+
+  - name: "Rust"
+    category: "language"
+    aliases: ["rust", "rustlang"]
+
+  - name: "Scala"
+    category: "language"
+    aliases: ["scala"]
+
+  - name: "Bash"
+    category: "language"
+    aliases: ["bash", "shell scripting", "shell script"]
+
+  # --- Databases & Storage ---
+  - name: "PostgreSQL"
+    category: "database"
+    aliases: ["postgresql", "postgres", "psql", "pg"]
+
+  - name: "MySQL"
+    category: "database"
+    aliases: ["mysql", "mariadb"]
+
+  - name: "MongoDB"
+    category: "database"
+    aliases: ["mongodb", "mongo"]
+
+  - name: "Redis"
+    category: "database"
+    aliases: ["redis"]
+
+  - name: "Elasticsearch"
+    category: "database"
+    aliases: ["elasticsearch", "elastic search", "opensearch"]
+
+  - name: "Oracle DB"
+    category: "database"
+    aliases: ["oracle db", "oracle database", "oracle sql"]
+
+  - name: "SQL Server"
+    category: "database"
+    aliases: ["sql server", "mssql", "ms sql"]
+
+  - name: "ClickHouse"
+    category: "database"
+    aliases: ["clickhouse"]
+
+  - name: "Snowflake"
+    category: "database"
+    aliases: ["snowflake"]
+
+  - name: "BigQuery"
+    category: "database"
+    aliases: ["bigquery", "google bigquery"]
+
+  # --- Data Engineering & Analytics ---
+  - name: "Apache Spark"
+    category: "data_engineering"
+    aliases: ["apache spark", "pyspark", "spark"]
+
+  - name: "Apache Kafka"
+    category: "data_engineering"
+    aliases: ["apache kafka", "kafka"]
+
+  - name: "Apache Airflow"
+    category: "data_engineering"
+    aliases: ["apache airflow", "airflow"]
+
+  - name: "dbt"
+    category: "data_engineering"
+    aliases: ["dbt", "dbt-core", "dbt cloud"]
+
+  - name: "Apache Flink"
+    category: "data_engineering"
+    aliases: ["apache flink", "flink"]
+
+  - name: "Databricks"
+    category: "data_engineering"
+    aliases: ["databricks"]
+
+  - name: "Power BI"
+    category: "data_engineering"
+    aliases: ["power bi", "powerbi"]
+
+  - name: "Tableau"
+    category: "data_engineering"
+    aliases: ["tableau"]
+
+  - name: "ETL"
+    category: "data_engineering"
+    aliases: ["etl", "elt"]
+
+  # --- Frameworks & Web / Mobile ---
+  - name: "React"
+    category: "framework"
+    aliases: ["react", "reactjs", "react.js"]
+
+  - name: "Next.js"
+    category: "framework"
+    aliases: ["next.js", "nextjs"]
+
+  - name: "Angular"
+    category: "framework"
+    aliases: ["angular", "angularjs"]
+
+  - name: "Vue.js"
+    category: "framework"
+    aliases: ["vue", "vuejs", "vue.js", "nuxt", "nuxt.js"]
+
+  - name: "Node.js"
+    category: "framework"
+    aliases: ["node.js", "nodejs", "expressjs", "nestjs"]
+
+  - name: "Spring Boot"
+    category: "framework"
+    aliases: ["spring boot", "springboot", "spring framework", "spring cloud"]
+
+  - name: ".NET"
+    category: "framework"
+    aliases: [".net", "dotnet", "asp.net", ".net core"]
+
+  - name: "FastAPI"
+    category: "framework"
+    aliases: ["fastapi"]
+
+  - name: "Django"
+    category: "framework"
+    aliases: ["django"]
+
+  - name: "Flask"
+    category: "framework"
+    aliases: ["flask"]
+
+  - name: "Flutter"
+    category: "framework"
+    aliases: ["flutter", "dart"]
+
+  - name: "React Native"
+    category: "framework"
+    aliases: ["react native"]
+
+  - name: "Android"
+    category: "framework"
+    aliases: ["android", "android sdk", "jetpack compose"]
+
+  - name: "iOS"
+    category: "framework"
+    aliases: ["ios", "uikit", "xcode"]
+
+  - name: "GraphQL"
+    category: "framework"
+    aliases: ["graphql"]
+
+  - name: "REST API"
+    category: "framework"
+    aliases: ["rest api", "restful", "rest apis"]
+
+  - name: "gRPC"
+    category: "framework"
+    aliases: ["grpc"]
+
+  # --- Cloud & DevOps ---
+  - name: "AWS"
+    category: "cloud"
+    aliases: ["aws", "amazon web services", "ec2", "s3", "eks", "aws lambda"]
+
+  - name: "GCP"
+    category: "cloud"
+    aliases: ["gcp", "google cloud", "google cloud platform"]
+
+  - name: "Azure"
+    category: "cloud"
+    aliases: ["azure", "microsoft azure"]
+
+  - name: "Docker"
+    category: "devops"
+    aliases: ["docker", "docker compose"]
+
+  - name: "Kubernetes"
+    category: "devops"
+    aliases: ["kubernetes", "k8s", "helm"]
+
+  - name: "Terraform"
+    category: "devops"
+    aliases: ["terraform", "opentofu"]
+
+  - name: "CI/CD"
+    category: "devops"
+    aliases: ["ci/cd", "cicd", "github actions", "gitlab ci", "jenkins"]
+
+  - name: "Linux"
+    category: "devops"
+    aliases: ["linux", "ubuntu", "centos", "rhel"]
+
+  - name: "Git"
+    category: "devops"
+    aliases: ["git", "github", "gitlab"]
+
+  - name: "Prometheus"
+    category: "devops"
+    aliases: ["prometheus", "grafana"]
+
+  # --- AI / ML ---
+  - name: "Machine Learning"
+    category: "ai_ml"
+    aliases: ["machine learning", "scikit-learn", "sklearn"]
+
+  - name: "PyTorch"
+    category: "ai_ml"
+    aliases: ["pytorch"]
+
+  - name: "TensorFlow"
+    category: "ai_ml"
+    aliases: ["tensorflow", "keras"]
+
+  - name: "LLM"
+    category: "ai_ml"
+    aliases: ["llm", "llms", "large language model", "rag", "langchain", "generative ai", "genai"]
+
+  # --- Embedded / Enterprise / QA ---
+  - name: "AUTOSAR"
+    category: "embedded"
+    aliases: ["autosar", "can bus", "rtos", "freertos", "embedded linux"]
+
+  - name: "SAP"
+    category: "enterprise"
+    aliases: ["sap", "abap", "s/4hana", "sap fico", "sap mm", "sap sd"]
+
+  - name: "Selenium"
+    category: "testing"
+    aliases: ["selenium", "playwright", "cypress", "appium", "pytest"]
