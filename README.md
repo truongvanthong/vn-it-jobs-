@@ -1,6 +1,15 @@
 # VN IT Job Market Data Platform
 
-Nền tảng dữ liệu tự động thu thập tin tuyển dụng IT tại Việt Nam hằng ngày từ các **Official Public APIs hợp lệ**, làm sạch dữ liệu (lương, kỹ năng, địa điểm, chống trùng), lưu kho theo **Star Schema** bằng `PostgreSQL + dbt-core`, lập lịch & giám sát bằng `Apache Airflow`, và phục vụ qua `FastAPI` + `Streamlit Dashboard`.
+Nền tảng dữ liệu tự động thu thập tin tuyển dụng IT tại Việt Nam hằng ngày từ các **Official Public APIs hợp lệ**, làm sạch dữ liệu (lương, kỹ năng, địa điểm, chống trùng), lưu kho theo **Star Schema** bằng `PostgreSQL + dbt-core`, lập lịch & giám sát bằng `Apache Airflow` / `GitHub Actions`, và phục vụ qua `FastAPI` + `Streamlit Dashboard`.
+
+## Demo trực tuyến (\$0/tháng — Free Tier Stack)
+
+- **Streamlit Dashboard:** https://vn-it-jobs.streamlit.app/
+- **FastAPI Swagger UI:** https://vn-it-jobs-api.onrender.com/docs
+- **FastAPI Health Check:** https://vn-it-jobs-api.onrender.com/health
+- **GitHub Actions CI & Daily Pipeline:** https://github.com/truongvanthong/vn-it-jobs-/actions
+
+*(Lưu ý: FastAPI chạy trên Render Free sẽ ngủ sau 15 phút không có truy cập; lần mở đầu tiên có thể mất ~30–45 giây để khởi động lại.)*
 
 ---
 
@@ -163,6 +172,7 @@ Dữ liệu kiểm chứng thực tế ngày **`2026-12-31`**:
 4. **Word-boundary trong regex PostgreSQL khác Python (`\y` thay vì `\b`):** Trong PostgreSQL POSIX regex, `\b` là ký tự backspace chứ không phải ranh giới từ. → **Xử lý:** Đổi toàn bộ sang `\y` trong `stg_job_postings.sql`.
 5. **Gắn nhầm cờ trùng chéo nguồn cho tin cùng nguồn:** Khi đối chiếu số liệu (`136` vs `142`), phát hiện `ROW_NUMBER() OVER (PARTITION BY dedup_group_id)` đánh dấu nhầm 6 tin cùng chức danh của Bosch trên cùng nguồn `smartrecruiters`. → **Xử lý:** Đổi sang `source <> FIRST_VALUE(source) OVER (...)` để chỉ đánh dấu khi trùng **giữa các nguồn khác nhau**.
 6. **Lỗi quyền ghi `dbt/logs/dbt.log` trong container Airflow (`Errno 13 Permission denied`):** Container `app` chạy bằng UID `0` tạo thư mục `dbt/logs`, khiến user `airflow` (UID `50000`) không ghi được. → **Xử lý:** Mount `./dbt` dạng read-only (`:ro`) cho Airflow và truyền `--log-path /tmp/dbt_logs --target-path /tmp/dbt_target`.
+7. **Lỗi cleanup `Post Set up Python 3.12` trên GitHub Actions CI:** Kết hợp `actions/setup-python@v5` (`cache: "pip"`) với cờ `pip install --no-cache-dir` khiến thư mục `/home/runner/.cache/pip` không tồn tại ở bước post-job. → **Xử lý:** Bỏ `--no-cache-dir` trong 2 workflow GitHub Actions để cache hoạt động đúng chuẩn (commit `6af9d64`, CI xanh trong 53s).
 
 ---
 
