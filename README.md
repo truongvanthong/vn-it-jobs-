@@ -1,0 +1,173 @@
+# VN IT Job Market Data Platform
+
+Nền tảng dữ liệu tự động thu thập tin tuyển dụng IT tại Việt Nam hằng ngày từ các **Official Public APIs hợp lệ**, làm sạch dữ liệu (lương, kỹ năng, địa điểm, chống trùng), lưu kho theo **Star Schema** bằng `PostgreSQL + dbt-core`, lập lịch & giám sát bằng `Apache Airflow`, và phục vụ qua `FastAPI` + `Streamlit Dashboard`.
+
+---
+
+## 1. Bài toán & Mục tiêu
+
+- Thu thập tin tuyển dụng IT tại Việt Nam hằng ngày **tuân thủ 100% `robots.txt` và Điều khoản sử dụng (ToS)** (không vượt CAPTCHA, không đăng nhập, không lưu PII của người tuyển dụng).
+- Chuẩn hóa dữ liệu nhiễu ngoài thực tế (21 cách viết địa điểm khác nhau cho vài tỉnh/thành, nhiều định dạng lương & tiền tệ, trích xuất kỹ năng tránh nhầm lẫn `Java`/`JavaScript`, `C`/`C++`/`C#`, `R`, `Go`).
+- Đảm bảo pipeline **idempotent** (chạy lại trong cùng ngày không tạo bản ghi trùng), có kiểm thử tự động (`pytest`, `dbt test`, GitHub Actions CI) và phát hiện bất thường.
+- Phục vụ phân tích xu hướng kỹ năng, mức lương (hiển thị minh bạch cỡ mẫu công bố lương), địa điểm tuyển dụng qua REST API và Dashboard.
+
+---
+
+## 2. Kiến trúc hệ thống
+
+```mermaid
+flowchart LR
+    subgraph Sources["Official Public APIs (Hợp lệ)"]
+        SR["SmartRecruiters API (VN)"]
+        JB["Jobicy Public API (VN/APAC Remote)"]
+    end
+
+    subgraph Airflow["Apache Airflow (Daily DAG - 02:00 GMT+7)"]
+        EX["extract (RateLimit + Retry + PII Scrub)"]
+        LD["load_raw (ON CONFLICT DO NOTHING)"]
+        PR["parse_features (Salary + Skills YAML)"]
+        DS["dbt seed"]
+        DR["dbt run (staging -> marts)"]
+        DT["dbt test (75 tests)"]
+        RP["report (Anomaly Check + ops)"]
+        EX --> LD --> PR --> DS --> DR --> DT --> RP
+    end
+
+    subgraph Warehouse["PostgreSQL 16 Warehouse"]
+        RAW[("raw\njob_postings_raw\njob_extracted_features")]
+        STG[("staging (views)\nstg_smartrecruiters__jobs\nstg_jobicy__jobs\nstg_job_postings\nint_job_postings_dedup")]
+        MARTS[("marts (Star Schema)\nfact_job_posting\ndim_company, dim_location\ndim_skill, dim_date\nbridge_job_skill")]
+        OPS[("ops\npipeline_runs")]
+    end
+
+    subgraph Serving["Serving Layer"]
+        API["FastAPI (:8000)\n/health, /jobs, /stats/*"]
+        UI["Streamlit Dashboard (:8501)"]
+    end
+
+    SR & JB --> EX
+    LD --> RAW
+    PR --> RAW
+    DR --> STG --> MARTS
+    RP --> OPS
+    MARTS --> API --> UI
+    OPS --> API
+```
+
+Tài liệu chi tiết hơn:
+- Khảo sát nguồn dữ liệu, `robots.txt` và ToS: [`docs/sources.md`](docs/sources.md)
+- Thiết kế kiến trúc & đặc tả bảng: [`docs/architecture.md`](docs/architecture.md)
+- Phương án triển khai online & chi phí: [`docs/deployment.md`](docs/deployment.md)
+
+---
+
+## 3. Mô hình dữ liệu (Star Schema lớp `marts`)
+
+```mermaid
+erDiagram
+    fact_job_posting }o--|| dim_company : "company_key"
+    fact_job_posting }o--|| dim_location : "location_key"
+    fact_job_posting }o--|| dim_date : "first_seen_date_key"
+    fact_job_posting }o--|| dim_date : "last_seen_date_key"
+    fact_job_posting ||--o{ bridge_job_skill : "job_key"
+    dim_skill ||--o{ bridge_job_skill : "skill_key"
+```
+
+- **Lớp `raw` (append-only):** `raw.job_postings_raw` có khóa `UNIQUE (source, source_job_id, scraped_date)` + `INSERT ... ON CONFLICT DO NOTHING`; `raw.job_extracted_features` lưu kết quả parse lương/kỹ năng gắn `parser_version`.
+- **Lớp `staging` (dbt views):** chuẩn hóa địa điểm qua `dbt/seeds/location_aliases.csv`, quy đổi lương về `VND/tháng` qua `dbt/seeds/fx_rates.csv` (`effective_date=2026-12-31`), giữ `"Thỏa thuận"` là `NULL` (không phải `0`), gắn cờ trùng giữa các nguồn `is_cross_source_duplicate` bằng `FIRST_VALUE(source)` mà **không xóa bản ghi**.
+- **Lớp `marts` (dbt tables + Postgres indexes):** `fact_job_posting`, `dim_company`, `dim_location`, `dim_skill`, `dim_date`, `bridge_job_skill`.
+
+---
+
+## 4. Cách chạy hệ thống (Docker Compose)
+
+### Yêu cầu
+- Docker & Docker Compose (đã kiểm chứng trên Docker `29.10.2`, Docker Compose `v5.8.1`).
+
+### Bước 1: Tạo file `.env`
+```powershell
+Copy-Item .env.example .env
+# (Tùy chọn) cập nhật mật khẩu và sinh AIRFLOW_FERNET_KEY 32-byte base64 trong .env
+```
+
+### Bước 2: Dựng hệ thống và chạy pipeline đầu tiên
+```powershell
+# 1. Khởi chạy PostgreSQL và nạp dữ liệu từ 2 nguồn
+docker compose up -d --build --wait postgres
+docker compose build app api dashboard
+docker compose run --rm app python -m src.cli ingest --source smartrecruiters
+docker compose run --rm app python -m src.cli ingest --source jobicy
+
+# 2. Parse lương & kỹ năng, chạy dbt staging/marts và kiểm thử dữ liệu
+docker compose run --rm app python -m src.cli parse
+docker compose run --rm app dbt seed --project-dir /app/dbt --profiles-dir /app/dbt
+docker compose run --rm app dbt run --project-dir /app/dbt --profiles-dir /app/dbt
+docker compose run --rm app dbt test --project-dir /app/dbt --profiles-dir /app/dbt
+
+# 3. Khởi chạy FastAPI, Streamlit Dashboard (và Airflow nếu cần)
+docker compose up -d --wait api dashboard
+docker compose up -d airflow-init airflow-webserver airflow-scheduler
+```
+
+### Truy cập dịch vụ cục bộ
+- **Streamlit Dashboard:** `http://localhost:8501`
+- **FastAPI Swagger UI:** `http://localhost:8000/docs`
+- **FastAPI Health:** `http://localhost:8000/health`
+- **Airflow Web UI:** `http://localhost:8080`
+
+### Chạy kiểm thử offline & đối chiếu SQL
+```powershell
+docker compose run --rm --no-deps app ruff check src tests airflow/dags scripts/reconcile_phase5.py
+docker compose run --rm --no-deps app pytest -v
+docker compose run --rm app python scripts/reconcile_phase5.py
+```
+
+---
+
+## 5. Lý do chọn công nghệ
+
+| Công nghệ | Vai trò | Lý do chọn (ưu tiên đơn giản, đúng chuẩn, dễ giải thích) |
+| :--- | :--- | :--- |
+| **Python 3.12** | Ingestion, parsing, API | Hệ sinh thái thư viện Data Engineering ổn định trong container `python:3.12-slim`. |
+| **PostgreSQL 16** | Data Warehouse + Airflow metadata | Đủ mạnh cho hàng trăm nghìn đến hàng triệu tin tuyển dụng, hỗ trợ `JSONB`, `GIN`, `PERCENTILE_CONT`, không cần cụm Spark/BigQuery cồng kềnh. |
+| **dbt-core (`dbt-postgres`)** | Transformation (`staging` → `marts`) & Data Quality | Tách rõ lớp dữ liệu bằng SQL khai báo, quản lý phụ thuộc `ref()`, tự động kiểm thử 75 rule (`unique`, `not_null`, `relationships`, custom SQL). |
+| **Apache Airflow 2.10 (`LocalExecutor`)** | Orchestration hằng ngày | Quản lý luồng `extract → load_raw → parse → dbt → report`, có retry exponential backoff, timeout và UI theo dõi mà không cần Redis/Celery. |
+| **FastAPI + Streamlit** | Serving API & Dashboard | Tách rõ tầng truy vấn SQL (`FastAPI`) khỏi tầng hiển thị (`Streamlit`), dễ kiểm thử hợp đồng API (`TestClient`) và tái sử dụng cho ứng dụng khác. |
+| **Docker Compose + GitHub Actions** | Môi trường & CI | Dựng toàn bộ stack đồng nhất trên mọi máy; CI chạy `ruff`, `pytest` (offline fixture) và `dbt parse` không gọi mạng. |
+
+---
+
+## 6. Số liệu vận hành thật (lấy từ `ops.pipeline_runs`)
+
+Dữ liệu kiểm chứng thực tế ngày **`2026-12-31`**:
+
+| `run_id` | `dag_id` | `source` | `status` | `extracted` | `loaded_raw` | `skipped_dup` | `missing_salary_rate` | `missing_location_rate` | `dbt_models_passed` | `dbt_tests_failed` | Thời gian (s) |
+| ---: | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | `manual_cli` | `smartrecruiters` | `success` | 128 | 128 | 0 | `1.0000` | `0.0000` | — | — | 89.25 |
+| 2 | `manual_cli` | `smartrecruiters` | `success` | 128 | 0 | 128 | `1.0000` | `0.0000` | — | — | 89.20 |
+| 3 | `manual_cli` | `jobicy` | `success` | 16 | 16 | 0 | `0.9375` | `0.0000` | — | — | 1.37 |
+| 4 | `vn_it_jobs_daily` | `jobicy` | `success` | 16 | 0 | 16 | `0.9375` | `0.0000` | — | — | 0.02 |
+| 5 | `vn_it_jobs_daily` | `smartrecruiters` | `success` | 126 | 0 | 126 | `1.0000` | `0.0000` | — | — | 0.06 |
+| 8 | `vn_it_jobs_daily` | `all` | `success` | 142 | 0 | 142 | — | — | 10 | 0 | 0.03 |
+
+- **Kho dữ liệu `marts` sau kiểm chứng:** `142` tin hợp lệ (`fact_job_posting`), `13` công ty (`dim_company`), `7` địa điểm chuẩn (`dim_location`), `70` kỹ năng (`dim_skill`), `615` liên kết tin–kỹ năng (`bridge_job_skill`).
+- **Kiểm thử:** `47/47 pytest` pass, `75/75 dbt test` pass, `scripts/reconcile_phase5.py` khớp 100% giữa FastAPI/Dashboard và SQL trực tiếp.
+
+---
+
+## 7. Sự cố thực tế đã gặp & cách xử lý
+
+1. **TopDev tái định vị sang Saramin & các sàn nội địa VN cấm scrape:** Khi kiểm tra thực tế `topdev.vn/robots.txt` trả HTTP `503` (tái định vị sang `saramin.vn`), CareerViet/Glints chặn trong `robots.txt`, ITviec/TopCV/VietnamWorks cấm scrape trong ToS và Careerjet miễn phí cấm lưu DB phân tích. → **Xử lý:** Chuyển sang 100% Official Public APIs (`SmartRecruiters` + `Jobicy`) theo chuẩn adapter.
+2. **Regex SĐT Việt Nam bỏ sót định dạng nhóm `4-3-3` (`0901 234 567`):** Unit test `test_pii.py` phát hiện ngay regex đầu tiên chỉ khớp nhóm `3-3-4`. → **Xử lý:** Viết lại regex tách rõ tiền tố di động (`0[35789]` / `+84`) và số bàn (`02x`) theo đúng số lượng chữ số, thêm test phủ cả số bàn.
+3. **2 tin non-IT của Grab (`GIP Demand Planning`, `Campaign Planning`) lọt bộ lọc ban đầu:** Do Grab gắn nhãn `function` gần nhóm công nghệ. → **Xử lý:** Bổ sung vào `config/it_filter.yaml` cho lần chạy sau và thêm cờ `is_tech_role` ở `stg_job_postings` để lọc sạch mà không xóa bảng `raw`.
+4. **Word-boundary trong regex PostgreSQL khác Python (`\y` thay vì `\b`):** Trong PostgreSQL POSIX regex, `\b` là ký tự backspace chứ không phải ranh giới từ. → **Xử lý:** Đổi toàn bộ sang `\y` trong `stg_job_postings.sql`.
+5. **Gắn nhầm cờ trùng chéo nguồn cho tin cùng nguồn:** Khi đối chiếu số liệu (`136` vs `142`), phát hiện `ROW_NUMBER() OVER (PARTITION BY dedup_group_id)` đánh dấu nhầm 6 tin cùng chức danh của Bosch trên cùng nguồn `smartrecruiters`. → **Xử lý:** Đổi sang `source <> FIRST_VALUE(source) OVER (...)` để chỉ đánh dấu khi trùng **giữa các nguồn khác nhau**.
+6. **Lỗi quyền ghi `dbt/logs/dbt.log` trong container Airflow (`Errno 13 Permission denied`):** Container `app` chạy bằng UID `0` tạo thư mục `dbt/logs`, khiến user `airflow` (UID `50000`) không ghi được. → **Xử lý:** Mount `./dbt` dạng read-only (`:ro`) cho Airflow và truyền `--log-path /tmp/dbt_logs --target-path /tmp/dbt_target`.
+
+---
+
+## 8. Hạn chế hiện tại
+
+- **Tỷ lệ công bố lương rất thấp (`1/142` tin):** Do đa số tập đoàn/FDI dùng SmartRecruiters ẩn trường `compensation` trên ATS công khai. Mọi biểu đồ lương trên Dashboard đều ghi rõ cỡ mẫu `disclosed_count / total_jobs`.
+- **Độ phủ nguồn:** Chỉ đại diện nhóm doanh nghiệp có Official Public ATS API (`SmartRecruiters`, có thể mở rộng thêm `Greenhouse`) và tin remote VN/APAC (`Jobicy`), chưa phủ nhóm SMEs nội địa trên các sàn đóng ToS.
+- **Lịch sử chuỗi thời gian:** Biểu đồ xu hướng theo tuần dựa trên `posted_date` từ nguồn; cần vận hành DAG hằng ngày nhiều tuần để tích lũy lịch sử `first_seen_date`/`last_seen_date` và phát hiện biến động theo trung bình 7 ngày.
