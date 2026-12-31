@@ -1,0 +1,42 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vn_it_jobs_postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vn_it_jobs}
+      POSTGRES_USER: ${POSTGRES_USER:-vn_it_jobs}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vn_it_jobs_local_dev}
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vn_it_jobs} -d ${POSTGRES_DB:-vn_it_jobs}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vn_it_jobs_app
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./config:/app/config:ro
+      - ./sql:/app/sql:ro
+      - ./src:/app/src:ro
+      - ./tests:/app/tests:ro
+
+volumes:
+  pgdata:
