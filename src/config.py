@@ -31,6 +31,16 @@ class Settings(BaseSettings):
     tz: str = Field(default="Asia/Ho_Chi_Minh", alias="TZ")
     alert_webhook_url: str | None = Field(default=None, alias="ALERT_WEBHOOK_URL")
 
+    # Phase 7 (RAG): Qdrant + Google Gemini API (Free Tier)
+    gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")
+    gemini_model: str = Field(default="gemini-2.5-flash", alias="GEMINI_MODEL")
+    gemini_embedding_model: str = Field(
+        default="gemini-embedding-001", alias="GEMINI_EMBEDDING_MODEL"
+    )
+    qdrant_url: str = Field(default="http://qdrant:6333", alias="QDRANT_URL")
+    qdrant_api_key: str | None = Field(default=None, alias="QDRANT_API_KEY")
+    qdrant_collection: str = Field(default="vn_it_jobs", alias="QDRANT_COLLECTION")
+
     @property
     def postgres_dsn(self) -> str:
         if self.database_url and self.database_url.strip():

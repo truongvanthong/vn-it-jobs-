@@ -22,6 +22,24 @@ def _resolve_api_base_url() -> str:
 API_BASE_URL = _resolve_api_base_url()
 VN_TZ = ZoneInfo(os.getenv("TZ", "Asia/Ho_Chi_Minh"))
 
+ROLE_OPTIONS = [
+    "Tất cả",
+    "backend",
+    "frontend",
+    "fullstack",
+    "data",
+    "ai_ml",
+    "devops_cloud",
+    "mobile",
+    "embedded",
+    "qa_testing",
+    "security",
+    "erp_sap",
+    "product_ba",
+    "software_general",
+    "other",
+]
+
 st.set_page_config(
     page_title="VN IT Job Market Data Platform",
     page_icon="📊",
@@ -33,6 +51,12 @@ st.set_page_config(
 def fetch_api(path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
     clean_params = {k: v for k, v in (params or {}).items() if v is not None and v != ""}
     resp = httpx.get(f"{API_BASE_URL}{path}", params=clean_params, timeout=45.0)
+    resp.raise_for_status()
+    return resp.json()
+
+
+def post_api(path: str, body: dict[str, Any]) -> dict[str, Any]:
+    resp = httpx.post(f"{API_BASE_URL}{path}", json=body, timeout=60.0)
     resp.raise_for_status()
     return resp.json()
 
@@ -50,54 +74,11 @@ def format_vnd_millions(val: float | None) -> str:
     return f"{val / 1_000_000:,.1f} triệu VND"
 
 
-def main() -> None:
-    st.title("📊 VN IT Job Market Data Platform")
-    st.caption(
-        "Dữ liệu thu thập hằng ngày từ Official Public Job APIs (SmartRecruiters, Jobicy), "
-        "chuẩn hóa qua dbt Star Schema."
-    )
-
-    try:
-        health = fetch_api("/health")
-    except Exception as exc:
-        st.error(f"Không thể kết nối FastAPI ({API_BASE_URL}): {exc}")
-        return
-
-    st.info(
-        f"**Cập nhật cuối:** {format_vn_timestamp(health.get('last_updated_at'))}  |  "
-        f"**Trạng thái kho dữ liệu:** `{health.get('status')}`  |  "
-        f"**Tổng tin hợp lệ (không trùng chéo nguồn):** {health.get('total_jobs', 0):,}"
-    )
-
-    # Sidebar filters
-    st.sidebar.header("Bộ lọc thị trường")
-    country_opt = st.sidebar.selectbox("Quốc gia / Phạm vi", ["Tất cả", "Vietnam", "Global/APAC"])
-    remote_opt = st.sidebar.selectbox("Hình thức làm việc", ["Tất cả", "On-site", "Remote"])
-    role_opt = st.sidebar.selectbox(
-        "Nhóm vị trí",
-        [
-            "Tất cả",
-            "backend",
-            "frontend",
-            "fullstack",
-            "data",
-            "ai_ml",
-            "devops_cloud",
-            "mobile",
-            "embedded",
-            "qa_testing",
-            "security",
-            "erp_sap",
-            "product_ba",
-            "software_general",
-            "other",
-        ],
-    )
-
-    country_param = None if country_opt == "Tất cả" else country_opt
-    is_remote_param = None if remote_opt == "Tất cả" else (remote_opt == "Remote")
-    role_param = None if role_opt == "Tất cả" else role_opt
-
+def _render_market_tab(
+    country_param: str | None,
+    is_remote_param: bool | None,
+    role_param: str | None,
+) -> None:
     skills_data = fetch_api(
         "/stats/skills",
         {
@@ -120,7 +101,6 @@ def main() -> None:
         {"country": country_param, "is_remote": is_remote_param},
     )
 
-    # KPI Row
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Tin IT (theo bộ lọc)", f"{salary_data['total_jobs']:,}")
     c2.metric(
@@ -136,7 +116,6 @@ def main() -> None:
 
     st.divider()
 
-    # Section 1: Top skills & Weekly trends
     col_left, col_right = st.columns(2)
     with col_left:
         st.subheader("1. Top kỹ năng được yêu cầu nhiều nhất")
@@ -180,7 +159,6 @@ def main() -> None:
 
     st.divider()
 
-    # Section 2: Salary distribution (MUST always show disclosed salary count!)
     st.subheader("3. Phân bố mức lương (quy đổi VND/tháng)")
     disclosed_count = salary_data["disclosed_count"]
     total_jobs = salary_data["total_jobs"]
@@ -233,7 +211,6 @@ def main() -> None:
 
     st.divider()
 
-    # Section 3: Location distribution
     st.subheader("4. Phân bố theo địa điểm")
     locs = locations_data["locations"]
     if locs:
@@ -257,7 +234,6 @@ def main() -> None:
 
     st.divider()
 
-    # Section 4: Interactive Job Explorer
     st.subheader("5. Tra cứu danh sách tin tuyển dụng")
     q_search = st.text_input(
         "Tìm theo chức danh hoặc công ty", placeholder="Ví dụ: Python, Grab..."
@@ -300,6 +276,152 @@ def main() -> None:
             hide_index=True,
             column_config={"Link gốc": st.column_config.LinkColumn("Link gốc")},
         )
+
+
+def _render_rag_tab() -> None:
+    st.subheader("🤖 Phân tích kỹ năng còn thiếu từ CV (RAG: Qdrant + Gemini)")
+    st.caption(
+        "Dán kỹ năng hoặc tóm tắt CV của bạn — hệ thống truy hồi các tin tuyển dụng thật "
+        "từ Qdrant, đối chiếu kỹ năng chuẩn hóa và dùng Gemini tổng hợp lộ trình có trích dẫn."
+    )
+
+    try:
+        rag_st = fetch_api("/rag/status")
+    except Exception as exc:
+        st.warning(f"Không kiểm tra được trạng thái RAG: {exc}")
+        rag_st = None
+
+    if rag_st:
+        if rag_st.get("enabled"):
+            st.success(
+                f"RAG sẵn sàng — **{rag_st['indexed_vectors']}** vector tin tuyển dụng trong "
+                f"Qdrant (`{rag_st['collection_name']}`), model `{rag_st['generation_model']}`."
+            )
+        else:
+            st.warning(
+                "RAG chưa sẵn sàng trên server này. "
+                f"Gemini configured: `{rag_st.get('gemini_configured')}` | "
+                f"Qdrant reachable: `{rag_st.get('qdrant_reachable')}` | "
+                f"Indexed vectors: `{rag_st.get('indexed_vectors')}`. "
+                f"{rag_st.get('detail') or ''}"
+            )
+
+    default_cv = (
+        "Data Engineer có kinh nghiệm Python, SQL, PostgreSQL, FastAPI, Apache Airflow, "
+        "Docker, Git và RAG. Muốn ứng tuyển vị trí Data Engineer / Backend Data tại Việt Nam."
+    )
+    cv_text = st.text_area(
+        "Dán kỹ năng / tóm tắt CV của bạn",
+        value=default_cv,
+        height=140,
+    )
+
+    col_r1, col_r2, col_r3 = st.columns(3)
+    with col_r1:
+        rag_role = st.selectbox("Nhóm vị trí mục tiêu (tùy chọn)", ROLE_OPTIONS, key="rag_role")
+    with col_r2:
+        rag_remote = st.selectbox(
+            "Hình thức (tùy chọn)", ["Tất cả", "On-site", "Remote"], key="rag_remote"
+        )
+    with col_r3:
+        top_k = st.slider(
+            "Số tin tuyển dụng tham chiếu (Top-K)", min_value=3, max_value=15, value=8
+        )
+
+    if st.button("Phân tích kỹ năng còn thiếu", type="primary"):
+        if len(cv_text.strip()) < 5:
+            st.error("Vui lòng nhập ít nhất 5 ký tự mô tả kỹ năng trong CV.")
+            return
+        with st.spinner("Đang truy hồi tin tuyển dụng từ Qdrant và phân tích bằng Gemini..."):
+            try:
+                result = post_api(
+                    "/rag/skill-gap",
+                    {
+                        "cv_text": cv_text.strip(),
+                        "target_role": None if rag_role == "Tất cả" else rag_role,
+                        "is_remote": None if rag_remote == "Tất cả" else (rag_remote == "Remote"),
+                        "top_k": top_k,
+                    },
+                )
+            except httpx.HTTPStatusError as exc:
+                st.error(f"Lỗi API RAG ({exc.response.status_code}): {exc.response.text}")
+                return
+            except Exception as exc:
+                st.error(f"Lỗi kết nối API RAG: {exc}")
+                return
+
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Kỹ năng nhận diện từ CV", len(result["cv_skills"]))
+        m2.metric("Kỹ năng khớp thị trường", len(result["matched_skills"]))
+        m3.metric("Kỹ năng còn thiếu phát hiện", len(result["missing_skills"]))
+
+        cv_skills_md = ", ".join(f"`{s}`" for s in result["cv_skills"]) or "*(trống)*"
+        st.markdown(f"**Kỹ năng trong CV:** {cv_skills_md}")
+
+        st.markdown("### Đề xuất từ Gemini (có trích dẫn tin tuyển dụng)")
+        st.markdown(result["advice_markdown"])
+
+        if result["missing_skills"]:
+            st.markdown("### Bảng kỹ năng còn thiếu theo mức độ nhu cầu")
+            df_gap = pd.DataFrame(
+                [
+                    {
+                        "Kỹ năng còn thiếu": m["skill_name"],
+                        "Số tin yêu cầu": f"{m['demand_count']} / {result['retrieved_count']}",
+                        "Tỷ lệ (%)": m["demand_share_pct"],
+                        "Trích dẫn": ", ".join(f"[{i}]" for i in m["supporting_job_indices"]),
+                    }
+                    for m in result["missing_skills"][:15]
+                ]
+            )
+            st.dataframe(df_gap, use_container_width=True, hide_index=True)
+
+        st.markdown("### Căn cứ trích dẫn từ tin tuyển dụng thật")
+        for c in result["citations"]:
+            matched_str = ", ".join(c["matched_skills"]) or "—"
+            missing_str = ", ".join(c["missing_skills"]) or "—"
+            st.markdown(
+                f"**[{c['index']}] [{c['title']}]({c['url']})** — {c['company']} "
+                f"({c['city']}, `score={c['similarity_score']:.3f}`)  \n"
+                f"- Đã có: `{matched_str}` | Còn thiếu: `{missing_str}`"
+            )
+
+
+def main() -> None:
+    st.title("📊 VN IT Job Market Data Platform")
+    st.caption(
+        "Dữ liệu thu thập hằng ngày từ Official Public Job APIs (SmartRecruiters, Jobicy), "
+        "chuẩn hóa qua dbt Star Schema, hỗ trợ phân tích CV bằng RAG (Qdrant + Gemini)."
+    )
+
+    try:
+        health = fetch_api("/health")
+    except Exception as exc:
+        st.error(f"Không thể kết nối FastAPI ({API_BASE_URL}): {exc}")
+        return
+
+    st.info(
+        f"**Cập nhật cuối:** {format_vn_timestamp(health.get('last_updated_at'))}  |  "
+        f"**Trạng thái kho dữ liệu:** `{health.get('status')}`  |  "
+        f"**Tổng tin hợp lệ (không trùng chéo nguồn):** {health.get('total_jobs', 0):,}"
+    )
+
+    st.sidebar.header("Bộ lọc thị trường")
+    country_opt = st.sidebar.selectbox("Quốc gia / Phạm vi", ["Tất cả", "Vietnam", "Global/APAC"])
+    remote_opt = st.sidebar.selectbox("Hình thức làm việc", ["Tất cả", "On-site", "Remote"])
+    role_opt = st.sidebar.selectbox("Nhóm vị trí", ROLE_OPTIONS)
+
+    country_param = None if country_opt == "Tất cả" else country_opt
+    is_remote_param = None if remote_opt == "Tất cả" else (remote_opt == "Remote")
+    role_param = None if role_opt == "Tất cả" else role_opt
+
+    tab_market, tab_rag = st.tabs(
+        ["📊 Phân tích thị trường", "🤖 Phân tích kỹ năng CV (RAG + Gemini)"]
+    )
+    with tab_market:
+        _render_market_tab(country_param, is_remote_param, role_param)
+    with tab_rag:
+        _render_rag_tab()
 
 
 if __name__ == "__main__":

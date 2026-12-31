@@ -23,6 +23,10 @@ jobs:
       POSTGRES_SSLMODE: ${{ secrets.POSTGRES_SSLMODE }}
       APP_USER_AGENT: ${{ secrets.APP_USER_AGENT }}
       ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      QDRANT_URL: ${{ secrets.QDRANT_URL }}
+      QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
+      QDRANT_COLLECTION: vn_it_jobs
       TZ: Asia/Ho_Chi_Minh
       PYTHONPATH: .
 
@@ -72,3 +76,11 @@ jobs:
             --dag-run-id "gha__${{ github.run_id }}" \
             --dbt-models-passed 10 \
             --dbt-tests-failed 0
+
+      - name: Index active jobs into Qdrant for RAG (if secrets configured)
+        run: |
+          if [ -n "$GEMINI_API_KEY" ] && [ -n "$QDRANT_URL" ]; then
+            python -m src.cli index-rag
+          else
+            echo "Skipping RAG indexing: GEMINI_API_KEY or QDRANT_URL secret not set."
+          fi

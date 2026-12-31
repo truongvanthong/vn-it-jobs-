@@ -14,6 +14,7 @@ from src.ingestion.it_filter import ITJobFilter
 from src.ingestion.jobicy import JobicyAdapter
 from src.ingestion.smartrecruiters import SmartRecruitersAdapter
 from src.monitoring.report import run_daily_report
+from src.rag.indexer import run_rag_indexing
 
 SUPPORTED_SOURCES = ["smartrecruiters", "jobicy"]
 
@@ -129,6 +130,16 @@ def _cmd_init_db(settings: Settings) -> int:
     return 0
 
 
+def _cmd_index_rag(args: argparse.Namespace, settings: Settings) -> int:
+    summary = run_rag_indexing(settings=settings, force_reindex=args.force)
+    print(
+        f"active_jobs={summary.total_active_jobs} embedded={summary.embedded_count} "
+        f"skipped_unchanged={summary.skipped_unchanged_count} "
+        f"collection_vectors={summary.collection_total_vectors}"
+    )
+    return 0
+
+
 def _cmd_status(settings: Settings) -> int:
     with get_connection(settings) as conn, conn.cursor() as cur:
         cur.execute(
@@ -206,6 +217,11 @@ def main(argv: list[str] | None = None) -> int:
     report_parser.add_argument("--dbt-models-passed", type=int, default=None)
     report_parser.add_argument("--dbt-tests-failed", type=int, default=None)
 
+    index_rag_parser = subparsers.add_parser(
+        "index-rag", help="Embed and upsert active marts jobs into Qdrant"
+    )
+    index_rag_parser.add_argument("--force", action="store_true")
+
     subparsers.add_parser("init-db", help="Idempotently bootstrap warehouse schemas and tables")
     subparsers.add_parser("status", help="Show raw row counts and latest pipeline runs")
 
@@ -214,6 +230,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "init-db":
         return _cmd_init_db(settings)
+    if args.command == "index-rag":
+        return _cmd_index_rag(args, settings)
     if args.command == "extract":
         return _cmd_extract(args, settings)
     if args.command == "load-raw":
