@@ -37,7 +37,7 @@ jobs:
           cache: "pip"
 
       - name: Install pinned dependencies
-        run: pip install --no-cache-dir -r requirements.txt
+        run: pip install -r requirements.txt
 
       - name: Bootstrap warehouse schemas (idempotent)
         run: python -m src.cli init-db
