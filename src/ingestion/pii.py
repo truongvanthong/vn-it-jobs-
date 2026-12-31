@@ -18,10 +18,10 @@ SENSITIVE_KEYS: frozenset[str] = frozenset(
 
 EMAIL_PATTERN = re.compile(r"\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b")
 
-# Matches Vietnamese mobile/landline formats (e.g. 0901 234 567, +84 912-345-678, 028.3822.1234)
-# while avoiding job IDs, dates, and salary ranges.
+# Matches Vietnamese mobile (0[35789]...) and landline (02x...) numbers in
+# 0xxx / +84 / 84 forms while avoiding job IDs and salary numbers.
 VN_PHONE_PATTERN = re.compile(
-    r"(?<!\w)(?:\+?84[\s.\-]?|0)(?:3|5|7|8|9|2\d)\d(?:[\s.\-]?\d{3,4}){2}(?!\w)"
+    r"(?<!\w)(?:\+?84[\s.\-]?|0)(?:[35789]|2\d)(?:[\s.\-]?\d){8}(?!\w)"
 )
 
 
