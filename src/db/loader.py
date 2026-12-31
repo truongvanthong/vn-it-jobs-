@@ -1,7 +1,7 @@
+import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
-import logging
 from zoneinfo import ZoneInfo
 
 from psycopg.types.json import Jsonb
