@@ -7,5 +7,8 @@ pydantic-settings==2.8.1
 tzdata==2025.1
 dbt-core==1.9.3
 dbt-postgres==1.9.0
+fastapi==0.115.11
+uvicorn==0.34.0
+streamlit==1.43.2
 pytest==8.3.5
 ruff==0.11.2
