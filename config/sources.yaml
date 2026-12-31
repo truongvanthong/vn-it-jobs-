@@ -20,3 +20,21 @@ smartrecruiters:
       display_name: "Inspectorio"
     - id: "AveryDennison"
       display_name: "Avery Dennison Vietnam"
+
+jobicy:
+  base_url: "https://jobicy.com/api/jobs"
+  geos: ["vietnam", "apac"]
+  count: 50
+  rate_limit_rps: 1.0
+  max_retries: 3
+  connect_timeout_seconds: 5.0
+  read_timeout_seconds: 15.0
+  # Only keep remote jobs explicitly open to Vietnam or broad APAC/Worldwide regions
+  allowed_geo_keywords:
+    - "vietnam"
+    - "apac"
+    - "asia"
+    - "southeast asia"
+    - "anywhere"
+    - "worldwide"
+    - "global"

@@ -4,9 +4,11 @@ import sys
 
 from src.config import Settings, load_yaml_config
 from src.db.connection import get_connection
+from src.db.enricher import run_feature_parsing
 from src.db.loader import run_ingestion
 from src.ingestion.base import BaseJobSourceAdapter
 from src.ingestion.it_filter import ITJobFilter
+from src.ingestion.jobicy import JobicyAdapter
 from src.ingestion.smartrecruiters import SmartRecruitersAdapter
 
 
@@ -20,6 +22,16 @@ def _build_adapter(source: str, settings: Settings) -> BaseJobSourceAdapter:
             raise ValueError("Missing 'smartrecruiters' section in config/sources.yaml")
         return SmartRecruitersAdapter(
             source_config=sources_cfg["smartrecruiters"],
+            it_filter=it_filter,
+            user_agent=settings.app_user_agent,
+            tz_name=settings.tz,
+        )
+
+    if source == "jobicy":
+        if "jobicy" not in sources_cfg:
+            raise ValueError("Missing 'jobicy' section in config/sources.yaml")
+        return JobicyAdapter(
+            source_config=sources_cfg["jobicy"],
             it_filter=it_filter,
             user_agent=settings.app_user_agent,
             tz_name=settings.tz,
@@ -42,6 +54,15 @@ def _cmd_ingest(args: argparse.Namespace, settings: Settings) -> int:
         f"loaded_raw={summary.loaded_raw_count} skipped_dup={summary.skipped_duplicate_count} "
         f"missing_salary_rate={summary.missing_salary_rate} "
         f"missing_location_rate={summary.missing_location_rate}"
+    )
+    return 0
+
+
+def _cmd_parse(args: argparse.Namespace, settings: Settings) -> int:
+    summary = run_feature_parsing(settings=settings, force_reparse=args.force)
+    print(
+        f"parser_version={summary.parser_version} scanned={summary.total_scanned} "
+        f"parsed={summary.parsed_count} with_salary={summary.with_salary_count}"
     )
     return 0
 
@@ -99,11 +120,20 @@ def main(argv: list[str] | None = None) -> int:
     ingest_parser.add_argument(
         "--source",
         required=True,
-        choices=["smartrecruiters"],
+        choices=["smartrecruiters", "jobicy"],
         help="Configured job source name",
     )
     ingest_parser.add_argument("--dag-id", default="manual_cli")
     ingest_parser.add_argument("--dag-run-id", default=None)
+
+    parse_parser = subparsers.add_parser(
+        "parse", help="Parse salary and skills into raw.job_extracted_features"
+    )
+    parse_parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Reparse all rows regardless of parser_version",
+    )
 
     subparsers.add_parser("status", help="Show raw row counts and latest pipeline runs")
 
@@ -112,6 +142,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "ingest":
         return _cmd_ingest(args, settings)
+    if args.command == "parse":
+        return _cmd_parse(args, settings)
     if args.command == "status":
         return _cmd_status(settings)
     return 1

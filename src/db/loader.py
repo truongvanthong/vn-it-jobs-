@@ -38,11 +38,18 @@ def _compute_missing_rates(records: list[RawJobRecord]) -> tuple[Decimal | None,
     missing_location = 0
     for rec in records:
         payload = rec.payload
-        comp = payload.get("compensation")
-        if not comp:
+        has_salary = bool(
+            payload.get("compensation")
+            or payload.get("salaryMin")
+            or payload.get("salaryMax")
+            or payload.get("annualSalaryMin")
+            or payload.get("annualSalaryMax")
+        )
+        if not has_salary:
             missing_salary += 1
         loc = payload.get("location") or {}
-        if not (loc.get("city") or loc.get("country")):
+        has_location = bool(loc.get("city") or loc.get("country") or payload.get("jobGeo"))
+        if not has_location:
             missing_location += 1
 
     salary_rate = Decimal(missing_salary) / Decimal(total)

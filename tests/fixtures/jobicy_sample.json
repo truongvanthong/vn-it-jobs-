@@ -1,0 +1,52 @@
+{
+  "_fixture_note": "SAMPLE FIXTURE DATA modeled after Jobicy unified API for offline unit tests only",
+  "jobs": [
+    {
+      "id": 900001,
+      "url": "https://jobicy.com/jobs/900001-senior-python-data-engineer",
+      "jobTitle": "Senior Python Data Engineer",
+      "companyName": "SampleRemoteCo",
+      "jobIndustry": ["Engineering"],
+      "jobType": ["Full-Time"],
+      "jobGeo": "Vietnam",
+      "jobLevel": "Senior",
+      "jobExcerpt": "Build dbt, PostgreSQL, and Airflow data pipelines.",
+      "jobDescription": "<p>Requires Python, SQL, dbt, PostgreSQL. Contact hr@sampleremote.invalid or 0901234567.</p>",
+      "pubDate": "2026-12-30T10:00:00+00:00",
+      "salaryMin": 60000,
+      "salaryMax": 90000,
+      "salaryCurrency": "USD",
+      "salaryPeriod": "yearly"
+    },
+    {
+      "id": 900002,
+      "url": "https://jobicy.com/jobs/900002-ads-quality-rater-thailand",
+      "jobTitle": "Ads Quality Rater - Thai (Thailand)",
+      "companyName": "SampleEvalCo",
+      "jobIndustry": ["QA & Testing"],
+      "jobType": ["Contract"],
+      "jobGeo": "Thailand",
+      "jobLevel": "Any",
+      "jobExcerpt": "Evaluate ads in Thailand.",
+      "jobDescription": "<p>Thailand local ads evaluation.</p>",
+      "pubDate": "2026-12-30T11:00:00+00:00",
+      "salaryMin": 6,
+      "salaryMax": 6,
+      "salaryCurrency": "USD",
+      "salaryPeriod": "hourly"
+    },
+    {
+      "id": 900003,
+      "url": "https://jobicy.com/jobs/900003-fullstack-typescript-engineer",
+      "jobTitle": "Fullstack TypeScript Engineer",
+      "companyName": "SampleAPACTech",
+      "jobIndustry": ["Software Development"],
+      "jobType": ["Full-Time"],
+      "jobGeo": "APAC",
+      "jobLevel": "Mid-Level",
+      "jobExcerpt": "React, Node.js, AWS.",
+      "jobDescription": "<p>Work with React, TypeScript, Node.js, Docker.</p>",
+      "pubDate": "2026-12-30T12:00:00+00:00"
+    }
+  ]
+}
