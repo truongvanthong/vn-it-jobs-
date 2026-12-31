@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
 import yaml
 from pydantic import Field
@@ -16,11 +17,13 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    database_url: str | None = Field(default=None, alias="DATABASE_URL")
     postgres_host: str = Field(default="postgres", alias="POSTGRES_HOST")
     postgres_port: int = Field(default=5432, alias="POSTGRES_PORT")
     postgres_db: str = Field(default="vn_it_jobs", alias="POSTGRES_DB")
     postgres_user: str = Field(default="vn_it_jobs", alias="POSTGRES_USER")
     postgres_password: str = Field(default="vn_it_jobs_local_dev", alias="POSTGRES_PASSWORD")
+    postgres_sslmode: str = Field(default="prefer", alias="POSTGRES_SSLMODE")
     app_user_agent: str = Field(
         default="VN-IT-Job-Market-Platform/0.1 (+https://github.com/vn-it-jobs)",
         alias="APP_USER_AGENT",
@@ -30,10 +33,19 @@ class Settings(BaseSettings):
 
     @property
     def postgres_dsn(self) -> str:
+        if self.database_url and self.database_url.strip():
+            raw_url = self.database_url.strip()
+            parsed = urlparse(raw_url)
+            query = parse_qs(parsed.query)
+            if "sslmode" not in query and self.postgres_sslmode:
+                sep = "&" if parsed.query else "?"
+                return f"{raw_url}{sep}sslmode={self.postgres_sslmode}"
+            return raw_url
+
         return (
             f"host={self.postgres_host} port={self.postgres_port} "
             f"dbname={self.postgres_db} user={self.postgres_user} "
-            f"password={self.postgres_password}"
+            f"password={self.postgres_password} sslmode={self.postgres_sslmode}"
         )
 
 

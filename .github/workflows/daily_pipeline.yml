@@ -1,0 +1,74 @@
+name: Daily Data Pipeline
+
+on:
+  schedule:
+    # 19:00 UTC = 02:00 Asia/Ho_Chi_Minh daily
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: vn-it-jobs-daily-pipeline
+  cancel-in-progress: false
+
+jobs:
+  run-daily-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      POSTGRES_HOST: ${{ secrets.POSTGRES_HOST }}
+      POSTGRES_PORT: ${{ secrets.POSTGRES_PORT }}
+      POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+      POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      POSTGRES_SSLMODE: ${{ secrets.POSTGRES_SSLMODE }}
+      APP_USER_AGENT: ${{ secrets.APP_USER_AGENT }}
+      ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+      TZ: Asia/Ho_Chi_Minh
+      PYTHONPATH: .
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install pinned dependencies
+        run: pip install --no-cache-dir -r requirements.txt
+
+      - name: Bootstrap warehouse schemas (idempotent)
+        run: python -m src.cli init-db
+
+      - name: Ingest Source 1 (SmartRecruiters VN)
+        run: |
+          python -m src.cli ingest \
+            --source smartrecruiters \
+            --dag-id github_actions_daily \
+            --dag-run-id "gha__${{ github.run_id }}"
+
+      - name: Ingest Source 2 (Jobicy VN/APAC Remote)
+        run: |
+          python -m src.cli ingest \
+            --source jobicy \
+            --dag-id github_actions_daily \
+            --dag-run-id "gha__${{ github.run_id }}"
+
+      - name: Parse salary and skills features
+        run: python -m src.cli parse
+
+      - name: Run dbt seed, models, and data quality tests
+        run: |
+          dbt seed --project-dir dbt --profiles-dir dbt
+          dbt run --project-dir dbt --profiles-dir dbt
+          dbt test --project-dir dbt --profiles-dir dbt
+
+      - name: Record pipeline report and anomaly checks
+        run: |
+          python -m src.cli report \
+            --dag-id github_actions_daily \
+            --dag-run-id "gha__${{ github.run_id }}" \
+            --dbt-models-passed 10 \
+            --dbt-tests-failed 0

@@ -1,0 +1,6 @@
+# Minimal pinned dependencies for Streamlit Community Cloud (Main file: src/dashboard/app.py)
+streamlit==1.43.2
+httpx==0.28.1
+altair==5.5.0
+pandas==2.2.3
+tzdata==2025.1

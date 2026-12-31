@@ -9,5 +9,6 @@ vn_it_jobs:
       password: "{{ env_var('POSTGRES_PASSWORD') }}"
       dbname: "{{ env_var('POSTGRES_DB', 'vn_it_jobs') }}"
       schema: staging
+      sslmode: "{{ env_var('POSTGRES_SSLMODE', 'prefer') }}"
       threads: 4
       keepalives_idle: 0

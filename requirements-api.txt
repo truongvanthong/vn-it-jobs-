@@ -1,0 +1,8 @@
+# Minimal pinned dependencies for the FastAPI serving container (Render Free 512 MB RAM)
+fastapi==0.115.11
+uvicorn==0.34.0
+psycopg[binary]==3.2.6
+pydantic==2.10.6
+pydantic-settings==2.8.1
+PyYAML==6.0.2
+tzdata==2025.1

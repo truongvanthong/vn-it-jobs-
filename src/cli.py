@@ -7,7 +7,7 @@ from pathlib import Path
 
 from src.config import Settings, load_yaml_config
 from src.db.connection import get_connection
-from src.db.enricher import run_feature_parsing
+from src.db.enricher import apply_sql_init_scripts, run_feature_parsing
 from src.db.loader import load_records_into_raw, run_ingestion
 from src.ingestion.base import BaseJobSourceAdapter, RawJobRecord
 from src.ingestion.it_filter import ITJobFilter
@@ -123,6 +123,12 @@ def _cmd_report(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def _cmd_init_db(settings: Settings) -> int:
+    apply_sql_init_scripts(settings)
+    print("Initialized warehouse schemas and raw/ops tables successfully.")
+    return 0
+
+
 def _cmd_status(settings: Settings) -> int:
     with get_connection(settings) as conn, conn.cursor() as cur:
         cur.execute(
@@ -200,11 +206,14 @@ def main(argv: list[str] | None = None) -> int:
     report_parser.add_argument("--dbt-models-passed", type=int, default=None)
     report_parser.add_argument("--dbt-tests-failed", type=int, default=None)
 
+    subparsers.add_parser("init-db", help="Idempotently bootstrap warehouse schemas and tables")
     subparsers.add_parser("status", help="Show raw row counts and latest pipeline runs")
 
     args = parser.parse_args(argv)
     settings = Settings()
 
+    if args.command == "init-db":
+        return _cmd_init_db(settings)
     if args.command == "extract":
         return _cmd_extract(args, settings)
     if args.command == "load-raw":

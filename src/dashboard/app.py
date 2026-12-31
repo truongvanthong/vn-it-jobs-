@@ -8,7 +8,18 @@ import httpx
 import pandas as pd
 import streamlit as st
 
-API_BASE_URL = os.getenv("API_BASE_URL", "http://api:8000").rstrip("/")
+
+def _resolve_api_base_url() -> str:
+    try:
+        secret_url = st.secrets.get("API_BASE_URL")
+        if secret_url:
+            return str(secret_url).rstrip("/")
+    except Exception:
+        pass
+    return os.getenv("API_BASE_URL", "http://api:8000").rstrip("/")
+
+
+API_BASE_URL = _resolve_api_base_url()
 VN_TZ = ZoneInfo(os.getenv("TZ", "Asia/Ho_Chi_Minh"))
 
 st.set_page_config(
@@ -21,7 +32,7 @@ st.set_page_config(
 @st.cache_data(ttl=120)
 def fetch_api(path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
     clean_params = {k: v for k, v in (params or {}).items() if v is not None and v != ""}
-    resp = httpx.get(f"{API_BASE_URL}{path}", params=clean_params, timeout=15.0)
+    resp = httpx.get(f"{API_BASE_URL}{path}", params=clean_params, timeout=45.0)
     resp.raise_for_status()
     return resp.json()
 

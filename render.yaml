@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: vn-it-jobs-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile.api
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: POSTGRES_SSLMODE
+        value: require
+      - key: TZ
+        value: Asia/Ho_Chi_Minh
