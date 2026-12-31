@@ -1,0 +1,22 @@
+# Configuration for legal public job sources (see docs/sources.md)
+
+smartrecruiters:
+  base_url: "https://api.smartrecruiters.com/v1"
+  country: "vn"
+  page_size: 100
+  rate_limit_rps: 1.5
+  max_retries: 3
+  connect_timeout_seconds: 5.0
+  read_timeout_seconds: 15.0
+  # Verified companies with active Vietnam offices on SmartRecruiters Public Posting API
+  companies:
+    - id: "Grab"
+      display_name: "Grab Vietnam"
+    - id: "BoschGroup"
+      display_name: "Bosch Global Software Technologies Vietnam"
+    - id: "SmartOSC"
+      display_name: "SmartOSC"
+    - id: "inspectorio"
+      display_name: "Inspectorio"
+    - id: "AveryDennison"
+      display_name: "Avery Dennison Vietnam"
