@@ -1,0 +1,70 @@
+version: 2
+
+seeds:
+  - name: fx_rates
+    columns:
+      - name: currency
+        tests: [unique, not_null]
+      - name: rate_to_vnd
+        tests: [not_null]
+      - name: effective_date
+        tests: [not_null]
+
+  - name: location_aliases
+    columns:
+      - name: raw_city_lower
+        tests: [unique, not_null]
+      - name: city_standard
+        tests: [not_null]
+
+  - name: skills_catalog
+    columns:
+      - name: skill_name
+        tests: [unique, not_null]
+      - name: skill_category
+        tests: [not_null]
+
+models:
+  - name: stg_job_postings
+    description: "Unified and standardized job postings across all legal sources"
+    columns:
+      - name: raw_id
+        tests: [unique, not_null]
+      - name: source
+        tests: [not_null]
+      - name: city
+        tests: [not_null]
+      - name: role_category
+        tests:
+          - not_null
+          - accepted_values:
+              values:
+                - ai_ml
+                - data
+                - devops_cloud
+                - security
+                - embedded
+                - mobile
+                - fullstack
+                - frontend
+                - backend
+                - qa_testing
+                - erp_sap
+                - product_ba
+                - software_general
+                - other
+      - name: seniority_level
+        tests:
+          - not_null
+          - accepted_values:
+              values: [intern, fresher, junior, middle, senior, lead_manager, unknown]
+
+  - name: int_job_postings_dedup
+    description: "One row per (source, source_job_id) with active flag and cross-source duplicate flag"
+    columns:
+      - name: job_key
+        tests: [unique, not_null]
+      - name: dedup_group_id
+        tests: [not_null]
+      - name: is_cross_source_duplicate
+        tests: [not_null]

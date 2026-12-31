@@ -1,0 +1,30 @@
+version: 2
+
+sources:
+  - name: raw
+    schema: raw
+    description: "Immutable append-only raw job postings and Python-extracted features"
+    tables:
+      - name: job_postings_raw
+        description: "Append-only daily snapshots of legal public job API payloads (PII scrubbed)"
+        columns:
+          - name: raw_id
+            tests:
+              - unique
+              - not_null
+          - name: source
+            tests:
+              - not_null
+          - name: source_job_id
+            tests:
+              - not_null
+          - name: scraped_date
+            tests:
+              - not_null
+      - name: job_extracted_features
+        description: "Deterministic salary and skill extraction linked 1-1 with job_postings_raw"
+        columns:
+          - name: raw_id
+            tests:
+              - unique
+              - not_null

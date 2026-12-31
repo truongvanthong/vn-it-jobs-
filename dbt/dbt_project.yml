@@ -1,0 +1,28 @@
+name: "vn_it_jobs"
+version: "1.0.0"
+config-version: 2
+
+profile: "vn_it_jobs"
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+seeds:
+  vn_it_jobs:
+    +schema: staging
+
+models:
+  vn_it_jobs:
+    staging:
+      +schema: staging
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table

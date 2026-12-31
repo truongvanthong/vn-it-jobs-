@@ -36,6 +36,7 @@ services:
       - ./config:/app/config:ro
       - ./sql:/app/sql:ro
       - ./src:/app/src:ro
+      - ./dbt:/app/dbt
       - ./tests:/app/tests:ro
 
 volumes:

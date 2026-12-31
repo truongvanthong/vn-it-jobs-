@@ -1,0 +1,71 @@
+skill_name,skill_category
+Python,language
+Java,language
+JavaScript,language
+TypeScript,language
+SQL,language
+Go,language
+C,language
+C++,language
+C#,language
+R,language
+Kotlin,language
+Swift,language
+PHP,language
+Ruby,language
+Rust,language
+Scala,language
+Bash,language
+PostgreSQL,database
+MySQL,database
+MongoDB,database
+Redis,database
+Elasticsearch,database
+Oracle DB,database
+SQL Server,database
+ClickHouse,database
+Snowflake,database
+BigQuery,database
+Apache Spark,data_engineering
+Apache Kafka,data_engineering
+Apache Airflow,data_engineering
+dbt,data_engineering
+Apache Flink,data_engineering
+Databricks,data_engineering
+Power BI,data_engineering
+Tableau,data_engineering
+ETL,data_engineering
+React,framework
+Next.js,framework
+Angular,framework
+Vue.js,framework
+Node.js,framework
+Spring Boot,framework
+.NET,framework
+FastAPI,framework
+Django,framework
+Flask,framework
+Flutter,framework
+React Native,framework
+Android,framework
+iOS,framework
+GraphQL,framework
+REST API,framework
+gRPC,framework
+AWS,cloud
+GCP,cloud
+Azure,cloud
+Docker,devops
+Kubernetes,devops
+Terraform,devops
+CI/CD,devops
+Linux,devops
+Git,devops
+Prometheus,devops
+Machine Learning,ai_ml
+PyTorch,ai_ml
+TensorFlow,ai_ml
+LLM,ai_ml
+AUTOSAR,embedded
+SAP,enterprise
+Selenium,testing

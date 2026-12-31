@@ -13,6 +13,7 @@ COPY pyproject.toml .
 COPY config ./config
 COPY sql ./sql
 COPY src ./src
+COPY dbt ./dbt
 COPY tests ./tests
 
 CMD ["python", "-m", "src.cli", "ingest", "--source", "smartrecruiters"]

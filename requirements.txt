@@ -5,5 +5,7 @@ PyYAML==6.0.2
 pydantic==2.10.6
 pydantic-settings==2.8.1
 tzdata==2025.1
+dbt-core==1.9.3
+dbt-postgres==1.9.0
 pytest==8.3.5
 ruff==0.11.2

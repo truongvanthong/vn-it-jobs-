@@ -1,0 +1,51 @@
+raw_city_lower,city_standard,region,country,is_remote_hint
+ho chi minh,Ho Chi Minh City,South,Vietnam,false
+ho chi minh city,Ho Chi Minh City,South,Vietnam,false
+hcmc,Ho Chi Minh City,South,Vietnam,false
+hcm,Ho Chi Minh City,South,Vietnam,false
+tp.hcm,Ho Chi Minh City,South,Vietnam,false
+tp hcm,Ho Chi Minh City,South,Vietnam,false
+sai gon,Ho Chi Minh City,South,Vietnam,false
+saigon,Ho Chi Minh City,South,Vietnam,false
+thành phố hồ chí minh,Ho Chi Minh City,South,Vietnam,false
+hồ chí minh,Ho Chi Minh City,South,Vietnam,false
+tân bình,Ho Chi Minh City,South,Vietnam,false
+tan binh,Ho Chi Minh City,South,Vietnam,false
+hiệp phước,Ho Chi Minh City,South,Vietnam,false
+hiep phuoc,Ho Chi Minh City,South,Vietnam,false
+thu duc city,Ho Chi Minh City,South,Vietnam,false
+thủ đức,Ho Chi Minh City,South,Vietnam,false
+an khanh ward,Ho Chi Minh City,South,Vietnam,false
+"district 2, thu duc city, ho chi minh",Ho Chi Minh City,South,Vietnam,false
+hanoi,Hanoi,North,Vietnam,false
+ha noi,Hanoi,North,Vietnam,false
+hà nội,Hanoi,North,Vietnam,false
+từ liêm,Hanoi,North,Vietnam,false
+nam từ liêm,Hanoi,North,Vietnam,false
+bắc từ liêm,Hanoi,North,Vietnam,false
+cầu giấy,Hanoi,North,Vietnam,false
+da nang,Da Nang,Central,Vietnam,false
+đà nẵng,Da Nang,Central,Vietnam,false
+dong nai,Dong Nai,South,Vietnam,false
+đồng nai,Dong Nai,South,Vietnam,false
+"long thanh, dong nai",Dong Nai,South,Vietnam,false
+an phuoc commune,Dong Nai,South,Vietnam,false
+tay ninh,Tay Ninh,South,Vietnam,false
+tây ninh,Tay Ninh,South,Vietnam,false
+bac ninh,Bac Ninh,North,Vietnam,false
+bắc ninh,Bac Ninh,North,Vietnam,false
+binh duong,Binh Duong,South,Vietnam,false
+bình dương,Binh Duong,South,Vietnam,false
+hai phong,Hai Phong,North,Vietnam,false
+hải phòng,Hai Phong,North,Vietnam,false
+can tho,Can Tho,South,Vietnam,false
+cần thơ,Can Tho,South,Vietnam,false
+hue,Hue,Central,Vietnam,false
+huế,Hue,Central,Vietnam,false
+vietnam,Remote (Vietnam),Remote,Vietnam,true
+apac,Remote (APAC/Global),Remote/Global,Global/APAC,true
+asia,Remote (APAC/Global),Remote/Global,Global/APAC,true
+southeast asia,Remote (APAC/Global),Remote/Global,Global/APAC,true
+anywhere,Remote (APAC/Global),Remote/Global,Global/APAC,true
+worldwide,Remote (APAC/Global),Remote/Global,Global/APAC,true
+global,Remote (APAC/Global),Remote/Global,Global/APAC,true

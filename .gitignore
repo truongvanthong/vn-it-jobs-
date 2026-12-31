@@ -17,6 +17,11 @@ htmlcov/
 dist/
 build/
 
+# dbt build artifacts
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+
 # Local data / IDE / OS
 pgdata/
 .vscode/
