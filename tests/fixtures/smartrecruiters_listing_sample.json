@@ -1,0 +1,59 @@
+{
+  "_fixture_note": "SAMPLE FIXTURE DATA modeled after SmartRecruiters listing API for offline tests only",
+  "offset": 0,
+  "limit": 100,
+  "totalFound": 3,
+  "content": [
+    {
+      "id": "1000000001",
+      "name": "Senior Data Engineer (Python / dbt)",
+      "company": {
+        "identifier": "SampleTechVN",
+        "name": "SampleTech Vietnam"
+      },
+      "location": {
+        "city": "Ho Chi Minh City",
+        "country": "vn"
+      },
+      "function": {
+        "id": "information_technology",
+        "label": "Information Technology"
+      },
+      "releasedDate": "2026-12-30T08:00:00.000Z"
+    },
+    {
+      "id": "1000000002",
+      "name": "Logistics Intern",
+      "company": {
+        "identifier": "SampleTechVN",
+        "name": "SampleTech Vietnam"
+      },
+      "location": {
+        "city": "Ho Chi Minh City",
+        "country": "vn"
+      },
+      "function": {
+        "id": "supply_chain",
+        "label": "Supply Chain"
+      },
+      "releasedDate": "2026-12-30T09:00:00.000Z"
+    },
+    {
+      "id": "1000000003",
+      "name": "Data Engineer - Marketing Analytics",
+      "company": {
+        "identifier": "SampleTechVN",
+        "name": "SampleTech Vietnam"
+      },
+      "location": {
+        "city": "Hanoi",
+        "country": "vn"
+      },
+      "function": {
+        "id": "marketing",
+        "label": "Marketing"
+      },
+      "releasedDate": "2026-12-30T10:00:00.000Z"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "_fixture_note": "SAMPLE FIXTURE DATA with synthetic PII for offline unit tests only",
+  "id": "1000000001",
+  "name": "Senior Data Engineer (Python / dbt)",
+  "postingUrl": "https://jobs.smartrecruiters.com/SampleTechVN/1000000001-senior-data-engineer",
+  "company": {
+    "identifier": "SampleTechVN",
+    "name": "SampleTech Vietnam"
+  },
+  "location": {
+    "city": "Ho Chi Minh City",
+    "country": "vn",
+    "remote": false
+  },
+  "creator": {
+    "name": "Nguyen Van A (Synthetic Recruiter)",
+    "avatarUrl": "https://example.invalid/avatar.png"
+  },
+  "function": {
+    "id": "information_technology",
+    "label": "Information Technology"
+  },
+  "experienceLevel": {
+    "id": "mid_senior_level",
+    "label": "Mid-Senior level"
+  },
+  "typeOfEmployment": {
+    "id": "permanent",
+    "label": "Full-time"
+  },
+  "releasedDate": "2026-12-30T08:00:00.000Z",
+  "jobAd": {
+    "sections": {
+      "jobDescription": {
+        "title": "Job Description",
+        "text": "<p>Build Python 3.12, PostgreSQL 16, and dbt pipelines. Contact hr.fake@sampletech.vn or call 0901 234 567 / +84 912-345-678.</p>"
+      },
+      "qualifications": {
+        "title": "Qualifications",
+        "text": "<p>3+ years with Python, SQL, Apache Airflow, Docker.</p>"
+      }
+    }
+  }
+}
