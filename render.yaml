@@ -18,9 +18,7 @@ services:
       - key: GEMINI_EMBEDDING_MODEL
         value: gemini-embedding-001
       - key: QDRANT_URL
-        sync: false
-      - key: QDRANT_API_KEY
-        sync: false
+        value: memory
       - key: QDRANT_COLLECTION
         value: vn_it_jobs
       - key: TZ

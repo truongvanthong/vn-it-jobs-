@@ -6,7 +6,9 @@ from src.api.main import app, get_rag_advisor
 from src.config import load_yaml_config
 from src.parsing.skills import SkillExtractor
 from src.rag.advisor import SkillGapAdvisor
+from src.rag.gemini_client import EMBEDDING_DIM
 from src.rag.indexer import index_jobs_to_qdrant
+from src.rag.qdrant_store import QdrantJobStore
 from src.rag.schemas import SkillGapRequest
 
 
@@ -183,3 +185,25 @@ def test_rag_skill_gap_api_endpoint_offline() -> None:
         assert len(body["citations"]) == 2
     finally:
         app.dependency_overrides.pop(get_rag_advisor, None)
+
+
+def test_real_qdrant_in_memory_search_and_payload_filters() -> None:
+    store = QdrantJobStore(url=":memory:", collection_name="test_mem")
+    store.ensure_collection()
+
+    v1 = [1.0] + [0.0] * (EMBEDDING_DIM - 1)
+    v2 = [0.0, 1.0] + [0.0] * (EMBEDDING_DIM - 2)
+    jobs = _sample_jobs()
+    store.upsert_points(
+        point_ids=["00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"],
+        vectors=[v1, v2],
+        payloads=jobs,
+    )
+    assert store.count_vectors() == 2
+
+    hits_remote = store.search(query_vector=v1, limit=5, is_remote=True)
+    assert len(hits_remote) == 1
+    assert hits_remote[0][1]["job_key"] == "job-2"
+
+    hits_all = store.search(query_vector=v1, limit=5)
+    assert hits_all[0][1]["job_key"] == "job-1"

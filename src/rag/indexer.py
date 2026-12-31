@@ -6,7 +6,7 @@ from src.config import Settings
 from src.db.connection import get_connection
 from src.parsing.skills import strip_html
 from src.rag.gemini_client import GeminiRagClient, LLMClientProtocol
-from src.rag.qdrant_store import QdrantJobStore, VectorStoreProtocol, job_key_to_point_id
+from src.rag.qdrant_store import VectorStoreProtocol, build_vector_store, job_key_to_point_id
 
 logger = logging.getLogger(__name__)
 
@@ -188,9 +188,5 @@ def run_rag_indexing(settings: Settings, force_reindex: bool = False) -> IndexSu
         embedding_model=settings.gemini_embedding_model,
         generation_model=settings.gemini_model,
     )
-    store = QdrantJobStore(
-        url=settings.qdrant_url,
-        api_key=settings.qdrant_api_key,
-        collection_name=settings.qdrant_collection,
-    )
+    store = build_vector_store(settings)
     return index_jobs_to_qdrant(jobs, llm_client, store, force_reindex=force_reindex)

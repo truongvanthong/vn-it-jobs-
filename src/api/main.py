@@ -14,7 +14,7 @@ from src.config import Settings, load_yaml_config
 from src.parsing.skills import SkillExtractor
 from src.rag.advisor import SkillGapAdvisor
 from src.rag.gemini_client import GeminiRagClient
-from src.rag.qdrant_store import QdrantJobStore
+from src.rag.qdrant_store import build_vector_store
 from src.rag.schemas import RagStatusResponse, SkillGapRequest, SkillGapResponse
 
 app = FastAPI(
@@ -49,11 +49,7 @@ def get_rag_advisor(settings: Annotated[Settings, Depends(get_settings)]) -> Ski
         embedding_model=settings.gemini_embedding_model,
         generation_model=settings.gemini_model,
     )
-    store = QdrantJobStore(
-        url=settings.qdrant_url,
-        api_key=settings.qdrant_api_key,
-        collection_name=settings.qdrant_collection,
-    )
+    store = build_vector_store(settings)
     return SkillGapAdvisor(skill_extractor=extractor, llm_client=llm_client, vector_store=store)
 
 
@@ -150,12 +146,7 @@ def rag_status(settings: SettingsDep) -> RagStatusResponse:
     detail: str | None = None
     if settings.qdrant_url:
         try:
-            store = QdrantJobStore(
-                url=settings.qdrant_url,
-                api_key=settings.qdrant_api_key,
-                collection_name=settings.qdrant_collection,
-                timeout=5.0,
-            )
+            store = build_vector_store(settings, timeout=5.0)
             vectors = store.count_vectors()
             qdrant_ok = True
         except Exception as exc:

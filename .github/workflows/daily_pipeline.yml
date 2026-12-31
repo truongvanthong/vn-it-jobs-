@@ -24,7 +24,7 @@ jobs:
       APP_USER_AGENT: ${{ secrets.APP_USER_AGENT }}
       ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      QDRANT_URL: ${{ secrets.QDRANT_URL }}
+      QDRANT_URL: ${{ secrets.QDRANT_URL || 'memory' }}
       QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
       QDRANT_COLLECTION: vn_it_jobs
       TZ: Asia/Ho_Chi_Minh
@@ -77,10 +77,10 @@ jobs:
             --dbt-models-passed 10 \
             --dbt-tests-failed 0
 
-      - name: Index active jobs into Qdrant for RAG (if secrets configured)
+      - name: Index active jobs into Qdrant for RAG (if GEMINI_API_KEY configured)
         run: |
-          if [ -n "$GEMINI_API_KEY" ] && [ -n "$QDRANT_URL" ]; then
+          if [ -n "$GEMINI_API_KEY" ]; then
             python -m src.cli index-rag
           else
-            echo "Skipping RAG indexing: GEMINI_API_KEY or QDRANT_URL secret not set."
+            echo "Skipping RAG indexing: GEMINI_API_KEY secret not set."
           fi
