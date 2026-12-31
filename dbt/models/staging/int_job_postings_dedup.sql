@@ -79,10 +79,10 @@ flagged AS (
     SELECT
         c.*,
         (
-            ROW_NUMBER() OVER (
+            c.source <> FIRST_VALUE(c.source) OVER (
                 PARTITION BY c.dedup_group_id
                 ORDER BY c.first_seen_at ASC, c.source ASC, c.source_job_id ASC
-            ) > 1
+            )
         ) AS is_cross_source_duplicate
     FROM consolidated AS c
 )
