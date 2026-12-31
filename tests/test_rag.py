@@ -6,7 +6,7 @@ from src.api.main import app, get_rag_advisor
 from src.config import load_yaml_config
 from src.parsing.skills import SkillExtractor
 from src.rag.advisor import SkillGapAdvisor
-from src.rag.gemini_client import EMBEDDING_DIM
+from src.rag.gemini_client import EMBEDDING_DIM, parse_retry_delay_seconds
 from src.rag.indexer import index_jobs_to_qdrant
 from src.rag.qdrant_store import QdrantJobStore
 from src.rag.schemas import SkillGapRequest
@@ -207,3 +207,9 @@ def test_real_qdrant_in_memory_search_and_payload_filters() -> None:
 
     hits_all = store.search(query_vector=v1, limit=5)
     assert hits_all[0][1]["job_key"] == "job-1"
+
+
+def test_parse_gemini_retry_delay_from_429_message() -> None:
+    msg = "429 RESOURCE_EXHAUSTED. Please retry in 14.03265181s."
+    assert parse_retry_delay_seconds(msg) == 14.03265181
+    assert parse_retry_delay_seconds("Generic 500 error") is None

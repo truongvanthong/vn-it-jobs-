@@ -155,9 +155,20 @@ def index_jobs_to_qdrant(
         to_embed_payloads.append(job)
         to_embed_texts.append(build_job_embedding_text(job))
 
-    if to_embed_texts:
-        vectors = llm_client.embed_documents(to_embed_texts)
-        vector_store.upsert_points(to_embed_ids, vectors, to_embed_payloads)
+    # Embed and persist in checkpoints so partial progress survives free-tier quota resets
+    checkpoint_size = 45
+    for idx in range(0, len(to_embed_texts), checkpoint_size):
+        chunk_ids = to_embed_ids[idx : idx + checkpoint_size]
+        chunk_payloads = to_embed_payloads[idx : idx + checkpoint_size]
+        chunk_texts = to_embed_texts[idx : idx + checkpoint_size]
+        vectors = llm_client.embed_documents(chunk_texts)
+        vector_store.upsert_points(chunk_ids, vectors, chunk_payloads)
+        logger.info(
+            "Checkpointed %d/%d job embeddings into %s",
+            min(idx + checkpoint_size, len(to_embed_texts)),
+            len(to_embed_texts),
+            vector_store.collection_name,
+        )
 
     skipped = len(jobs) - len(to_embed_ids)
     total_vectors = vector_store.count_vectors()
