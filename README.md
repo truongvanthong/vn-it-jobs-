@@ -4,9 +4,10 @@ Nền tảng dữ liệu tự động thu thập tin tuyển dụng IT tại Vi�
 
 ## Demo trực tuyến (\$0/tháng — Free Tier Stack)
 
-- **Streamlit Dashboard:** https://vn-it-jobs.streamlit.app/
+- **Streamlit Dashboard (Analytics + RAG CV Advisor):** https://vn-it-jobs.streamlit.app/
 - **FastAPI Swagger UI:** https://vn-it-jobs-api.onrender.com/docs
 - **FastAPI Health Check:** https://vn-it-jobs-api.onrender.com/health
+- **RAG Vector Status (Qdrant + Gemini):** https://vn-it-jobs-api.onrender.com/rag/status
 - **GitHub Actions CI & Daily Pipeline:** https://github.com/truongvanthong/vn-it-jobs-/actions
 
 *(Lưu ý: FastAPI chạy trên Render Free sẽ ngủ sau 15 phút không có truy cập; lần mở đầu tiên có thể mất ~30–45 giây để khởi động lại.)*
@@ -143,6 +144,7 @@ docker compose run --rm app python scripts/reconcile_phase5.py
 | **Apache Airflow 2.10 (`LocalExecutor`)** | Orchestration hằng ngày | Quản lý luồng `extract → load_raw → parse → dbt → report`, có retry exponential backoff, timeout và UI theo dõi mà không cần Redis/Celery. |
 | **FastAPI + Streamlit** | Serving API & Dashboard | Tách rõ tầng truy vấn SQL (`FastAPI`) khỏi tầng hiển thị (`Streamlit`), dễ kiểm thử hợp đồng API (`TestClient`) và tái sử dụng cho ứng dụng khác. |
 | **Docker Compose + GitHub Actions** | Môi trường & CI | Dựng toàn bộ stack đồng nhất trên mọi máy; CI chạy `ruff`, `pytest` (offline fixture) và `dbt parse` không gọi mạng. |
+| **Qdrant + Google Gemini API (Giai đoạn 7 — RAG)** | Gợi ý kỹ năng còn thiếu từ CV | Trích kỹ năng CV bằng từ điển YAML, truy hồi Top-K tin tuyển dụng bằng `gemini-embedding-001` + Qdrant (local dùng Qdrant server; online \$0 không cần thẻ dùng `QdrantClient(":memory:")` hydrate từ bảng `raw.job_embeddings` trên Neon), tổng hợp lộ trình có trích dẫn `[1]..[N]` bằng `gemini-3.5-flash-lite`. |
 
 ---
 
@@ -173,6 +175,8 @@ Dữ liệu kiểm chứng thực tế ngày **`2026-12-31`**:
 5. **Gắn nhầm cờ trùng chéo nguồn cho tin cùng nguồn:** Khi đối chiếu số liệu (`136` vs `142`), phát hiện `ROW_NUMBER() OVER (PARTITION BY dedup_group_id)` đánh dấu nhầm 6 tin cùng chức danh của Bosch trên cùng nguồn `smartrecruiters`. → **Xử lý:** Đổi sang `source <> FIRST_VALUE(source) OVER (...)` để chỉ đánh dấu khi trùng **giữa các nguồn khác nhau**.
 6. **Lỗi quyền ghi `dbt/logs/dbt.log` trong container Airflow (`Errno 13 Permission denied`):** Container `app` chạy bằng UID `0` tạo thư mục `dbt/logs`, khiến user `airflow` (UID `50000`) không ghi được. → **Xử lý:** Mount `./dbt` dạng read-only (`:ro`) cho Airflow và truyền `--log-path /tmp/dbt_logs --target-path /tmp/dbt_target`.
 7. **Lỗi cleanup `Post Set up Python 3.12` trên GitHub Actions CI:** Kết hợp `actions/setup-python@v5` (`cache: "pip"`) với cờ `pip install --no-cache-dir` khiến thư mục `/home/runner/.cache/pip` không tồn tại ở bước post-job. → **Xử lý:** Bỏ `--no-cache-dir` trong 2 workflow GitHub Actions để cache hoạt động đúng chuẩn (commit `6af9d64`, CI xanh trong 53s).
+8. **Qdrant Cloud yêu cầu thẻ tín dụng & Gemini Free Tier 429 (`100 embed req/min`):** Qdrant Cloud yêu cầu thêm thẻ cho Free Cluster; khi chạy index 142 tin qua Gemini Embedding Free Tier gặp lỗi `429 RESOURCE_EXHAUSTED` sau 100 request đầu tiên. → **Xử lý:** Dùng `PostgresBackedQdrantStore` (lưu bền vững `raw.job_embeddings` trên Neon Free và tìm kiếm bằng `QdrantClient(":memory:")`, **\$0 không cần thẻ**), thêm checkpoint lưu từng cụm 45 tin và tự đọc thời gian chờ `retry in Xs` từ thông báo 429 của Gemini (embed thành công `142/142` vector trong 2 phút).
+9. **`gemini-2.5-flash` trả `404 NOT_FOUND` cho tài khoản mới:** Khi test trực tiếp tab RAG trên production, API báo model `gemini-2.5-flash` không còn khả dụng cho user mới và khuyến nghị `gemini-3.5-flash-lite`. → **Xử lý:** Cập nhật mặc định sang `gemini-3.5-flash-lite` trên Render và trong repo.
 
 ---
 

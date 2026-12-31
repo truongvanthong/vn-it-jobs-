@@ -68,7 +68,7 @@ class GeminiRagClient:
         self,
         api_key: str,
         embedding_model: str = "gemini-embedding-001",
-        generation_model: str = "gemini-2.5-flash",
+        generation_model: str = "gemini-3.5-flash-lite",
         batch_size: int = 45,
         batch_delay_seconds: float = 1.5,
     ) -> None:

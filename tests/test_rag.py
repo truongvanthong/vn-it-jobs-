@@ -14,7 +14,7 @@ from src.rag.schemas import SkillGapRequest
 
 class FakeLLMClient:
     embedding_model = "gemini-embedding-001"
-    generation_model = "gemini-2.5-flash"
+    generation_model = "gemini-3.5-flash-lite"
 
     def __init__(self) -> None:
         self.embed_doc_calls = 0
@@ -180,7 +180,7 @@ def test_rag_skill_gap_api_endpoint_offline() -> None:
         )
         assert resp.status_code == 200
         body = resp.json()
-        assert body["model_used"] == "gemini-2.5-flash"
+        assert body["model_used"] == "gemini-3.5-flash-lite"
         assert any(m["skill_name"] == "dbt" for m in body["missing_skills"])
         assert len(body["citations"]) == 2
     finally:
