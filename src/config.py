@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     )
     tz: str = Field(default="Asia/Ho_Chi_Minh", alias="TZ")
     alert_webhook_url: str | None = Field(default=None, alias="ALERT_WEBHOOK_URL")
+    cors_origins: str = Field(default="*", alias="CORS_ORIGINS")
 
     # Phase 7 (RAG): Qdrant + Google Gemini API (Free Tier)
     gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")

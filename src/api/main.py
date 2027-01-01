@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.repository import WarehouseRepository
 from src.api.schemas import (
@@ -31,6 +32,16 @@ app = FastAPI(
         "REST API serving Vietnam IT job market analytics and RAG CV skill-gap advisor "
         "(supports PDF/DOCX/TXT/MD CV upload with in-memory PII redaction)."
     ),
+)
+
+_cors_raw = Settings().cors_origins.strip()
+_cors_list = ["*"] if _cors_raw == "*" else [o.strip() for o in _cors_raw.split(",") if o.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_list,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
 )
 
 

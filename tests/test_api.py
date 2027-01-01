@@ -148,8 +148,9 @@ def _client() -> TestClient:
 
 
 def test_health_endpoint() -> None:
-    resp = _client().get("/health")
+    resp = _client().get("/health", headers={"Origin": "https://vn-it-jobs.vercel.app"})
     assert resp.status_code == 200
+    assert resp.headers.get("access-control-allow-origin") == "*"
     body = resp.json()
     assert body["status"] == "ok"
     assert body["total_jobs"] == 2
