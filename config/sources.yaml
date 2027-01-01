@@ -38,3 +38,31 @@ jobicy:
     - "anywhere"
     - "worldwide"
     - "global"
+
+greenhouse:
+  base_url: "https://boards-api.greenhouse.io/v1"
+  rate_limit_rps: 1.5
+  max_retries: 3
+  connect_timeout_seconds: 5.0
+  read_timeout_seconds: 15.0
+  # Verified tech companies with active Vietnam offices on Greenhouse Public Job Board API
+  boards:
+    - token: "axon"
+      display_name: "Axon Vietnam"
+    - token: "worldquant"
+      display_name: "WorldQuant Vietnam"
+    - token: "agoda"
+      display_name: "Agoda Vietnam"
+    - token: "binance"
+      display_name: "Binance"
+    - token: "navervietnam"
+      display_name: "NAVER Vietnam"
+  location_keywords:
+    - "vietnam"
+    - "viet nam"
+    - "ho chi minh"
+    - "hanoi"
+    - "ha noi"
+    - "da nang"
+    - "hcmc"
+    - "saigon"

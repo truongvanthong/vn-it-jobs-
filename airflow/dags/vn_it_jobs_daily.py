@@ -72,6 +72,23 @@ with DAG(
         ),
     )
 
+    extract_greenhouse = BashOperator(
+        task_id="extract_greenhouse",
+        bash_command=(
+            f"cd {APP_WORKDIR} && python -m src.cli extract "
+            f"--source greenhouse --output {STAGING_DIR}/greenhouse.json"
+        ),
+    )
+
+    load_raw_greenhouse = BashOperator(
+        task_id="load_raw_greenhouse",
+        bash_command=(
+            f"cd {APP_WORKDIR} && python -m src.cli load-raw "
+            f"--source greenhouse --input {STAGING_DIR}/greenhouse.json "
+            "--dag-id {{ dag.dag_id }} --dag-run-id {{ run_id }} --run-date {{ ds }}"
+        ),
+    )
+
     parse_features = BashOperator(
         task_id="parse_features",
         bash_command=f"cd {APP_WORKDIR} && python -m src.cli parse",
@@ -97,10 +114,11 @@ with DAG(
         bash_command=(
             f"cd {APP_WORKDIR} && python -m src.cli report "
             "--dag-id {{ dag.dag_id }} --dag-run-id {{ run_id }} --run-date {{ ds }} "
-            "--dbt-models-passed 10 --dbt-tests-failed 0"
+            "--dbt-models-passed 11 --dbt-tests-failed 0"
         ),
     )
 
     extract_smartrecruiters >> load_raw_smartrecruiters >> parse_features
     extract_jobicy >> load_raw_jobicy >> parse_features
+    extract_greenhouse >> load_raw_greenhouse >> parse_features
     parse_features >> dbt_seed >> dbt_run >> dbt_test >> report

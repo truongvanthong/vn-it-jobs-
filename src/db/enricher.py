@@ -63,6 +63,24 @@ def _extract_fragments_and_salary(
         )
         return fragments, salary
 
+    if source == "greenhouse":
+        title = str(payload.get("title") or "")
+        content = str(payload.get("content") or "")
+        pay_ranges = payload.get("pay_input_ranges")
+        if isinstance(pay_ranges, list) and pay_ranges and isinstance(pay_ranges[0], dict):
+            first_range = pay_ranges[0]
+            min_cents = first_range.get("min_cents")
+            max_cents = first_range.get("max_cents")
+            salary = parse_structured_salary(
+                min_val=(min_cents / 100) if isinstance(min_cents, int | float) else None,
+                max_val=(max_cents / 100) if isinstance(max_cents, int | float) else None,
+                currency=first_range.get("currency_type"),
+                period="yearly",
+            )
+        else:
+            salary = parse_salary_string(None)
+        return [title, content], salary
+
     # Generic fallback for future adapters
     title = str(payload.get("title") or payload.get("name") or "")
     desc = str(payload.get("description") or "")

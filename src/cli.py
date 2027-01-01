@@ -10,13 +10,14 @@ from src.db.connection import get_connection
 from src.db.enricher import apply_sql_init_scripts, run_feature_parsing
 from src.db.loader import load_records_into_raw, run_ingestion
 from src.ingestion.base import BaseJobSourceAdapter, RawJobRecord
+from src.ingestion.greenhouse import GreenhouseAdapter
 from src.ingestion.it_filter import ITJobFilter
 from src.ingestion.jobicy import JobicyAdapter
 from src.ingestion.smartrecruiters import SmartRecruitersAdapter
 from src.monitoring.report import run_daily_report
 from src.rag.indexer import run_rag_indexing
 
-SUPPORTED_SOURCES = ["smartrecruiters", "jobicy"]
+SUPPORTED_SOURCES = ["smartrecruiters", "jobicy", "greenhouse"]
 
 
 def _build_adapter(source: str, settings: Settings) -> BaseJobSourceAdapter:
@@ -39,6 +40,16 @@ def _build_adapter(source: str, settings: Settings) -> BaseJobSourceAdapter:
             raise ValueError("Missing 'jobicy' section in config/sources.yaml")
         return JobicyAdapter(
             source_config=sources_cfg["jobicy"],
+            it_filter=it_filter,
+            user_agent=settings.app_user_agent,
+            tz_name=settings.tz,
+        )
+
+    if source == "greenhouse":
+        if "greenhouse" not in sources_cfg:
+            raise ValueError("Missing 'greenhouse' section in config/sources.yaml")
+        return GreenhouseAdapter(
+            source_config=sources_cfg["greenhouse"],
             it_filter=it_filter,
             user_agent=settings.app_user_agent,
             tz_name=settings.tz,

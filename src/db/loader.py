@@ -48,7 +48,9 @@ def _compute_missing_rates(records: list[RawJobRecord]) -> tuple[Decimal | None,
         if not has_salary:
             missing_salary += 1
         loc = payload.get("location") or {}
-        has_location = bool(loc.get("city") or loc.get("country") or payload.get("jobGeo"))
+        has_location = bool(
+            loc.get("city") or loc.get("country") or loc.get("name") or payload.get("jobGeo")
+        )
         if not has_location:
             missing_location += 1
 

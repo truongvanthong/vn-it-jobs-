@@ -2,6 +2,8 @@ WITH unioned AS (
     SELECT * FROM {{ ref('stg_smartrecruiters__jobs') }}
     UNION ALL
     SELECT * FROM {{ ref('stg_jobicy__jobs') }}
+    UNION ALL
+    SELECT * FROM {{ ref('stg_greenhouse__jobs') }}
 ),
 
 location_normalized AS (

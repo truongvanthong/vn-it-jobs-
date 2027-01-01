@@ -60,6 +60,13 @@ jobs:
             --dag-id github_actions_daily \
             --dag-run-id "gha__${{ github.run_id }}"
 
+      - name: Ingest Source 3 (Greenhouse VN)
+        run: |
+          python -m src.cli ingest \
+            --source greenhouse \
+            --dag-id github_actions_daily \
+            --dag-run-id "gha__${{ github.run_id }}"
+
       - name: Parse salary and skills features
         run: python -m src.cli parse
 
@@ -74,7 +81,7 @@ jobs:
           python -m src.cli report \
             --dag-id github_actions_daily \
             --dag-run-id "gha__${{ github.run_id }}" \
-            --dbt-models-passed 10 \
+            --dbt-models-passed 11 \
             --dbt-tests-failed 0
 
       - name: Index active jobs into Qdrant for RAG (if GEMINI_API_KEY configured)
