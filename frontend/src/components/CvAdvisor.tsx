@@ -366,7 +366,7 @@ export function CvAdvisor({ isDark }: CvAdvisorProps) {
               max={15}
               value={topK}
               onChange={(e) => setTopK(Number(e.target.value))}
-              className="mt-2 w-full accent-indigo-600"
+              className="mt-2.5 h-2 w-full cursor-pointer appearance-none rounded-lg bg-slate-200 accent-indigo-600 dark:bg-zinc-700 dark:accent-indigo-400"
             />
           </div>
 

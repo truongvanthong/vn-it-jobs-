@@ -73,7 +73,7 @@ export function JobExplorer({ filters, onFiltersChange, availableSkills }: JobEx
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Tìm theo chức danh hoặc công ty (VD: Python, Grab)..."
+              placeholder="Tìm chức danh, công ty (Python, Grab)..."
               className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:bg-zinc-900"
             />
           </div>

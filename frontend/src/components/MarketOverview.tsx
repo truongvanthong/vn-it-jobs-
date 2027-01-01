@@ -266,7 +266,7 @@ export function MarketOverview({
                 Xu hướng kỹ năng theo tuần
               </h2>
               <p className="text-xs text-slate-500 dark:text-zinc-400">
-                Số lượng tin theo tuần đăng (`week_start_date`) của Top 6 kỹ năng
+                Số lượng tin theo tuần đăng (<code>week_start_date</code>) của Top 6 kỹ năng
               </p>
             </div>
           </div>
@@ -316,7 +316,7 @@ export function MarketOverview({
                 Phân bố theo địa điểm
               </h2>
               <p className="text-xs text-slate-500 dark:text-zinc-400">
-                Chuẩn hóa qua bảng ánh xạ `dbt/seeds/location_aliases.csv`
+                Chuẩn hóa qua bảng ánh xạ <code>dbt/seeds/location_aliases.csv</code>
               </p>
             </div>
           </div>
