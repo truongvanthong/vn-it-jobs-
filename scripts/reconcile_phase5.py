@@ -1,4 +1,4 @@
-"""Reconcile FastAPI / Dashboard endpoints against direct PostgreSQL marts SQL queries."""
+"""Reconcile FastAPI serving endpoints against direct PostgreSQL marts SQL queries."""
 
 import sys
 
@@ -11,9 +11,8 @@ from src.db.connection import get_connection
 def main() -> int:
     settings = Settings()
     api_base = "http://api:8000"
-    dashboard_health_url = "http://dashboard:8501/_stcore/health"
 
-    # 1. Fetch live API & Dashboard responses
+    # 1. Fetch live API responses
     health = httpx.get(f"{api_base}/health", timeout=10.0)
     health.raise_for_status()
     health_json = health.json()
@@ -33,9 +32,6 @@ def main() -> int:
     loc_resp = httpx.get(f"{api_base}/stats/locations", timeout=10.0)
     loc_resp.raise_for_status()
     loc_json = loc_resp.json()
-
-    dash_resp = httpx.get(dashboard_health_url, timeout=10.0)
-    dash_resp.raise_for_status()
 
     # 2. Query PostgreSQL marts directly
     with get_connection(settings) as conn, conn.cursor() as cur:
@@ -92,12 +88,11 @@ def main() -> int:
     assert loc_json["total_jobs"] == sql_total
     assert api_top_skills == sql_top_skills, f"{api_top_skills} != {sql_top_skills}"
     assert api_locations == sql_locations, f"{api_locations} != {sql_locations}"
-    assert dash_resp.text.strip() == "ok"
 
     print(
         f"RECONCILE PASS: total_jobs={sql_total}, disclosed_salary={sql_disclosed}, "
         f"top_skills_matched={len(sql_top_skills)}, locations_matched={len(sql_locations)}, "
-        f"last_updated_at={health_json['last_updated_at']}, dashboard_health=ok"
+        f"last_updated_at={health_json['last_updated_at']}"
     )
     return 0
 

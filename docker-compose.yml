@@ -140,38 +140,6 @@ services:
       retries: 6
     restart: unless-stopped
 
-  dashboard:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: vn_it_jobs_dashboard
-    env_file:
-      - .env
-    environment:
-      API_BASE_URL: http://api:8000
-    command:
-      [
-        "streamlit",
-        "run",
-        "src/dashboard/app.py",
-        "--server.address=0.0.0.0",
-        "--server.port=8501",
-        "--server.headless=true",
-      ]
-    ports:
-      - "${DASHBOARD_PORT:-8501}:8501"
-    depends_on:
-      api:
-        condition: service_healthy
-    volumes:
-      - ./src:/app/src:ro
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health', timeout=5)"]
-      interval: 15s
-      timeout: 5s
-      retries: 6
-    restart: unless-stopped
-
   qdrant:
     image: qdrant/qdrant:v1.13.4
     container_name: vn_it_jobs_qdrant
