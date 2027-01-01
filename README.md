@@ -147,15 +147,16 @@ npm run dev
 
 ### Chạy kiểm thử offline & đối chiếu SQL
 ```powershell
-# Backend lint + 60 unit tests (offline, không gọi mạng)
+# Backend lint + 68 unit tests (offline, không gọi mạng)
 docker compose run --rm --no-deps app ruff check src tests airflow/dags scripts/reconcile_phase5.py
 docker compose run --rm --no-deps app pytest -v
 
 # Đối chiếu số liệu FastAPI với truy vấn SQL trực tiếp trên PostgreSQL marts
 docker compose run --rm app python scripts/reconcile_phase5.py
 
-# Frontend TypeScript check + production build
+# Frontend unit tests (Vitest) + TypeScript check + production build
 cd frontend
+npm run test
 npm run typecheck
 npm run build
 ```
@@ -179,19 +180,25 @@ npm run build
 
 ## 6. Số liệu vận hành thật (lấy từ `ops.pipeline_runs`)
 
-Dữ liệu kiểm chứng thực tế ngày **`2026-12-31`**:
+Dữ liệu kiểm chứng thực tế ngày **`2027-01-01`** trên đầy đủ **3 nguồn** (`smartrecruiters`, `jobicy`, `greenhouse`), trong đó `dbt_models_passed` và `dbt_tests_failed` được đọc trực tiếp từ `run_results.json`:
 
-| `run_id` | `dag_id` | `source` | `status` | `extracted` | `loaded_raw` | `skipped_dup` | `missing_salary_rate` | `missing_location_rate` | `dbt_models_passed` | `dbt_tests_failed` | Thời gian (s) |
-| ---: | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | `manual_cli` | `smartrecruiters` | `success` | 128 | 128 | 0 | `1.0000` | `0.0000` | — | — | 89.25 |
-| 2 | `manual_cli` | `smartrecruiters` | `success` | 128 | 0 | 128 | `1.0000` | `0.0000` | — | — | 89.20 |
-| 3 | `manual_cli` | `jobicy` | `success` | 16 | 16 | 0 | `0.9375` | `0.0000` | — | — | 1.37 |
-| 4 | `vn_it_jobs_daily` | `jobicy` | `success` | 16 | 0 | 16 | `0.9375` | `0.0000` | — | — | 0.02 |
-| 5 | `vn_it_jobs_daily` | `smartrecruiters` | `success` | 126 | 0 | 126 | `1.0000` | `0.0000` | — | — | 0.06 |
-| 8 | `vn_it_jobs_daily` | `all` | `success` | 142 | 0 | 142 | — | — | 10 | 0 | 0.03 |
+| `run_id` | `dag_id` | `run_date` | `source` | `status` | `extracted` | `loaded_raw` | `skipped_dup` | `missing_salary_rate` | `missing_location_rate` | `dbt_models_passed` | `dbt_tests_failed` | Load/Report (s) |
+| ---: | :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 9 | `manual_cli` | `2027-01-01` | `greenhouse` | `success` | 27 | 27 | 0 | `1.0000` | `0.0000` | — | — | 0.05 |
+| 10 | `manual_cli` | `2027-01-01` | `greenhouse` | `success` | 27 | 0 | 27 | `1.0000` | `0.0000` | — | — | 0.02 |
+| 11 | `manual_full_run` | `2027-01-01` | `smartrecruiters` | `success` | 126 | 126 | 0 | `1.0000` | `0.0000` | — | — | 0.11 |
+| 12 | `manual_full_run` | `2027-01-01` | `jobicy` | `success` | 14 | 14 | 0 | `0.9286` | `0.0000` | — | — | 0.02 |
+| 13 | `manual_full_run` | `2027-01-01` | `greenhouse` | `success` | 27 | 0 | 27 | `1.0000` | `0.0000` | — | — | 0.02 |
+| 14 | `manual_full_run` | `2027-01-01` | `all` | `success` | 167 | 140 | 27 | — | — | 11 | 0 | 0.03 |
 
-- **Kho dữ liệu `marts` & Vector RAG sau kiểm chứng:** `142` tin hợp lệ (`fact_job_posting`), `13` công ty (`dim_company`), `7` địa điểm chuẩn (`dim_location`), `70` kỹ năng (`dim_skill`), `615` liên kết tin–kỹ năng (`bridge_job_skill`), `142` vector 768 chiều (`raw.job_embeddings`).
-- **Kiểm thử tự động:** `60/60 pytest` pass (bao gồm 3 adapters SmartRecruiters/Jobicy/Greenhouse, parser lương/kỹ năng, PII scrubbing, CV PDF/DOCX reader, RAG, API + CORS), `75/75 dbt test` pass, `ruff check` sạch lỗi, `tsc --noEmit` + `vite build` sạch lỗi, `scripts/reconcile_phase5.py` khớp 100% giữa FastAPI và SQL trực tiếp.
+*(Ghi chú: cột `Load/Report (s)` đo thời gian ghi DB/báo cáo trong `ops.pipeline_runs`; chạy lại `greenhouse` trong cùng ngày ở `run_id=10` và `run_id=13` bỏ qua `27/27` bản ghi trùng nhờ `ON CONFLICT DO NOTHING`.)*
+
+- **Phân bổ kho `marts` theo nguồn (`2027-01-01`, không trùng chéo nguồn):**
+  - `smartrecruiters`: **`126`** tin (`0` tin công bố lương)
+  - `greenhouse`: **`27`** tin (`0` tin công bố lương; gồm Axon, WorldQuant, NAVER Vietnam)
+  - `jobicy`: **`17`** tin (`1` tin công bố lương; gộp `14` tin snapshot `2027-01-01` và `3` tin còn active từ snapshot `2026-12-31`)
+- **Tổng kho dữ liệu `marts` sau kiểm chứng:** **`170`** tin hợp lệ (`fact_job_posting`), **`16`** công ty (`dim_company`), **`7`** địa điểm chuẩn (`dim_location`), **`70`** kỹ năng (`dim_skill`), **`815`** liên kết tin–kỹ năng (`bridge_job_skill`).
+- **Kiểm thử tự động:** `68/68 pytest` pass (3 adapters, parser lương/kỹ năng, PII scrubbing, CV PDF/DOCX reader, RAG + rate limit + safe error handling, dbt `run_results.json` report), `2/2 vitest` pass (cảnh báo quyền riêng tư trước khi upload CV), `75/75 dbt test` pass (`11/11` models), `ruff check` sạch lỗi, `tsc --noEmit` + `vite build` sạch lỗi, `scripts/reconcile_phase5.py` khớp 100% (`total_jobs=170`, `disclosed_salary=1`, `top_skills_matched=10`, `locations_matched=7`).
 
 ---
 
@@ -212,7 +219,7 @@ Dữ liệu kiểm chứng thực tế ngày **`2026-12-31`**:
 
 ## 8. Hạn chế hiện tại
 
-- **Tỷ lệ công bố lương rất thấp (`1/142` tin):** Do đa số tập đoàn/FDI dùng SmartRecruiters ẩn trường `compensation` trên ATS công khai. Mọi biểu đồ lương trên Web App đều ghi rõ cỡ mẫu `disclosed_count / total_jobs`.
+- **Tỷ lệ công bố lương rất thấp (`1/170` tin — `0.59%`):** Do đa số tập đoàn/FDI trên SmartRecruiters và Greenhouse ẩn trường lương trên ATS công khai. Mọi biểu đồ lương trên Web App đều ghi rõ cỡ mẫu `disclosed_count / total_jobs`.
 - **Độ phủ nguồn:** Đại diện nhóm doanh nghiệp có Official Public ATS API (`SmartRecruiters`, `Greenhouse`) và tin remote VN/APAC (`Jobicy`), chưa phủ nhóm SMEs nội địa trên các sàn đóng ToS.
 - **Lịch sử chuỗi thời gian:** Biểu đồ xu hướng theo tuần dựa trên `posted_date` từ nguồn; cần vận hành pipeline hằng ngày nhiều tuần để tích lũy lịch sử `first_seen_date`/`last_seen_date` và phát hiện biến động theo trung bình 7 ngày.
 
