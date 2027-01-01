@@ -4,6 +4,8 @@ Nền tảng dữ liệu tự động thu thập tin tuyển dụng IT tại Vi�
 
 ## Demo trực tuyến (\$0/tháng — Free Tier Stack)
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-indigo.svg)](LICENSE)
+
 - **Web App (React + TypeScript + Tailwind + Dark/Light Mode — Vercel):** https://vn-it-jobs.vercel.app/
 - **FastAPI Swagger UI (Render Free):** https://vn-it-jobs-api.onrender.com/docs
 - **FastAPI Health Check:** https://vn-it-jobs-api.onrender.com/health
@@ -30,6 +32,7 @@ flowchart LR
     subgraph Sources["Official Public APIs (Hợp lệ)"]
         SR["SmartRecruiters API (VN)"]
         JB["Jobicy Public API (VN/APAC Remote)"]
+        GH["Greenhouse API (VN: Axon, WorldQuant, Agoda, Binance, NAVER)"]
     end
 
     subgraph Orchestration["Airflow (Local) / GitHub Actions (Daily 02:00 GMT+7)"]
@@ -46,7 +49,7 @@ flowchart LR
 
     subgraph Warehouse["PostgreSQL 16 Warehouse (Local / Neon Free)"]
         RAW[("raw\njob_postings_raw\njob_extracted_features\njob_embeddings")]
-        STG[("staging (views)\nstg_smartrecruiters__jobs\nstg_jobicy__jobs\nstg_job_postings\nint_job_postings_dedup")]
+        STG[("staging (views)\nstg_smartrecruiters__jobs\nstg_jobicy__jobs\nstg_greenhouse__jobs\nstg_job_postings\nint_job_postings_dedup")]
         MARTS[("marts (Star Schema)\nfact_job_posting\ndim_company, dim_location\ndim_skill, dim_date\nbridge_job_skill")]
         OPS[("ops\npipeline_runs")]
     end
@@ -57,7 +60,7 @@ flowchart LR
         WEB["React + TypeScript + Tailwind\n(Vite :5173 / Vercel)"]
     end
 
-    SR & JB --> EX
+    SR & JB & GH --> EX
     LD --> RAW
     PR --> RAW
     IX --> RAW
@@ -109,11 +112,12 @@ Copy-Item .env.example .env
 
 ### Bước 2: Dựng Backend, Warehouse và chạy pipeline đầu tiên
 ```powershell
-# 1. Khởi chạy PostgreSQL và nạp dữ liệu từ 2 nguồn
+# 1. Khởi chạy PostgreSQL và nạp dữ liệu từ 3 nguồn
 docker compose up -d --build --wait postgres
 docker compose build app api
 docker compose run --rm app python -m src.cli ingest --source smartrecruiters
 docker compose run --rm app python -m src.cli ingest --source jobicy
+docker compose run --rm app python -m src.cli ingest --source greenhouse
 
 # 2. Parse lương & kỹ năng, chạy dbt staging/marts và kiểm thử dữ liệu
 docker compose run --rm app python -m src.cli parse
@@ -143,7 +147,7 @@ npm run dev
 
 ### Chạy kiểm thử offline & đối chiếu SQL
 ```powershell
-# Backend lint + 59 unit tests (offline, không gọi mạng)
+# Backend lint + 60 unit tests (offline, không gọi mạng)
 docker compose run --rm --no-deps app ruff check src tests airflow/dags scripts/reconcile_phase5.py
 docker compose run --rm --no-deps app pytest -v
 
@@ -187,7 +191,7 @@ Dữ liệu kiểm chứng thực tế ngày **`2026-12-31`**:
 | 8 | `vn_it_jobs_daily` | `all` | `success` | 142 | 0 | 142 | — | — | 10 | 0 | 0.03 |
 
 - **Kho dữ liệu `marts` & Vector RAG sau kiểm chứng:** `142` tin hợp lệ (`fact_job_posting`), `13` công ty (`dim_company`), `7` địa điểm chuẩn (`dim_location`), `70` kỹ năng (`dim_skill`), `615` liên kết tin–kỹ năng (`bridge_job_skill`), `142` vector 768 chiều (`raw.job_embeddings`).
-- **Kiểm thử tự động:** `59/59 pytest` pass (bao gồm parser lương/kỹ năng, PII scrubbing, CV PDF/DOCX reader, RAG, API + CORS), `75/75 dbt test` pass, `ruff check` sạch lỗi, `tsc --noEmit` + `vite build` sạch lỗi, `scripts/reconcile_phase5.py` khớp 100% giữa FastAPI và SQL trực tiếp.
+- **Kiểm thử tự động:** `60/60 pytest` pass (bao gồm 3 adapters SmartRecruiters/Jobicy/Greenhouse, parser lương/kỹ năng, PII scrubbing, CV PDF/DOCX reader, RAG, API + CORS), `75/75 dbt test` pass, `ruff check` sạch lỗi, `tsc --noEmit` + `vite build` sạch lỗi, `scripts/reconcile_phase5.py` khớp 100% giữa FastAPI và SQL trực tiếp.
 
 ---
 
@@ -209,5 +213,11 @@ Dữ liệu kiểm chứng thực tế ngày **`2026-12-31`**:
 ## 8. Hạn chế hiện tại
 
 - **Tỷ lệ công bố lương rất thấp (`1/142` tin):** Do đa số tập đoàn/FDI dùng SmartRecruiters ẩn trường `compensation` trên ATS công khai. Mọi biểu đồ lương trên Web App đều ghi rõ cỡ mẫu `disclosed_count / total_jobs`.
-- **Độ phủ nguồn:** Chỉ đại diện nhóm doanh nghiệp có Official Public ATS API (`SmartRecruiters`, có thể mở rộng thêm `Greenhouse`) và tin remote VN/APAC (`Jobicy`), chưa phủ nhóm SMEs nội địa trên các sàn đóng ToS.
+- **Độ phủ nguồn:** Đại diện nhóm doanh nghiệp có Official Public ATS API (`SmartRecruiters`, `Greenhouse`) và tin remote VN/APAC (`Jobicy`), chưa phủ nhóm SMEs nội địa trên các sàn đóng ToS.
 - **Lịch sử chuỗi thời gian:** Biểu đồ xu hướng theo tuần dựa trên `posted_date` từ nguồn; cần vận hành pipeline hằng ngày nhiều tuần để tích lũy lịch sử `first_seen_date`/`last_seen_date` và phát hiện biến động theo trung bình 7 ngày.
+
+---
+
+## 9. Giấy phép (License)
+
+Dự án phát hành theo giấy phép **MIT License** — xem chi tiết tại [`LICENSE`](LICENSE).

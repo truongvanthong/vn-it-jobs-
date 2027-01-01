@@ -79,8 +79,8 @@ Mọi nguồn được duyệt phải cài đặt theo cùng một interface `Ba
 
 ## 4. Nguồn dữ liệu đang vận hành thực tế
 
-Hệ thống đã triển khai hoàn chỉnh **2 nguồn Official Public API hợp lệ** theo cùng interface `BaseJobSourceAdapter` (cấu hình trong `config/sources.yaml`):
+Hệ thống đã triển khai hoàn chỉnh **3 nguồn Official Public API hợp lệ** theo cùng interface `BaseJobSourceAdapter` (cấu hình trong `config/sources.yaml`):
 
-- **Nguồn 1 — SmartRecruiters Public Posting API (`country=vn`):** thu thập tin IT thực tế tại Việt Nam (TP.HCM, Hà Nội, Đà Nẵng) từ các công ty công nghệ có văn phòng tại VN (`Grab`, `BoschGroup`, `SmartOSC`, `inspectorio`, `AveryDennison`, ...), có lọc IT qua `config/it_filter.yaml`.
+- **Nguồn 1 — SmartRecruiters Public Posting API (`country=vn`):** thu thập tin IT thực tế tại Việt Nam (TP.HCM, Hà Nội, Đà Nẵng) từ các công ty công nghệ có văn phòng tại VN (`Grab`, `BoschGroup`, `SmartOSC`, `inspectorio`, `AveryDennison`), có lọc IT qua `config/it_filter.yaml`.
 - **Nguồn 2 — Jobicy Public Jobs API (`geo=vietnam` / `geo=apac`):** bổ sung tin tuyển dụng IT remote chấp nhận ứng viên Việt Nam/APAC và dữ liệu lương công bố (`USD`).
-- **Mở rộng tương lai (tùy chọn):** **Greenhouse Public Job Board API** (`axon`, `navervietnam`, `binance`, ...) có thể thêm bất kỳ lúc nào mà không cần sửa `load_raw`, `parsing`, hay `marts`.
+- **Nguồn 3 — Greenhouse Public Job Board API (`content=true`):** thu thập tin IT thực tế tại Việt Nam (TP.HCM, Hà Nội, Remote VN) từ các công ty công nghệ dùng Greenhouse (`Axon`, `WorldQuant`, `Agoda`, `Binance`, `NAVER Vietnam`), tự động lọc vị trí VN + lọc IT + giải mã HTML để trích kỹ năng.

@@ -13,6 +13,7 @@ flowchart LR
     subgraph Sources["Nguồn dữ liệu công khai (Official APIs)"]
         S1["SmartRecruiters API (VN)"]
         S2["Jobicy Public API (VN/APAC Remote)"]
+        S3["Greenhouse API (VN)"]
     end
 
     subgraph Orchestration["Airflow (Local) / GitHub Actions (Cloud Daily DAG)"]
@@ -28,7 +29,7 @@ flowchart LR
 
     subgraph Warehouse["PostgreSQL 16 Data Warehouse"]
         RAW[("Schema: raw\njob_postings_raw\njob_extracted_features\njob_embeddings")]
-        STG[("Schema: staging (views)\nstg_smartrecruiters__jobs\nstg_jobicy__jobs\nstg_job_postings\nint_job_postings_dedup")]
+        STG[("Schema: staging (views)\nstg_smartrecruiters__jobs\nstg_jobicy__jobs\nstg_greenhouse__jobs\nstg_job_postings\nint_job_postings_dedup")]
         MARTS[("Schema: marts (Star Schema)\nfact_job_posting\ndim_company, dim_location\ndim_skill, dim_date\nbridge_job_skill")]
         OPS[("Schema: ops\npipeline_runs")]
     end
@@ -39,7 +40,7 @@ flowchart LR
         WEB["React + TypeScript + Tailwind\n(Vite / Vercel — Dark & Light Mode)"]
     end
 
-    S1 & S2 --> T1
+    S1 & S2 & S3 --> T1
     T2 --> RAW
     T3 --> RAW
     T6 --> RAW
@@ -55,8 +56,8 @@ flowchart LR
 ### Giải thích các quyết định kiến trúc chính
 
 1. **Tách biệt Adapter theo nguồn (`BaseJobSourceAdapter`)**:
-   - Mỗi nguồn (`SmartRecruitersAdapter`, `JobicyAdapter`) là một class Python độc lập nhận config từ `config/sources.yaml`, trả về danh sách record chuẩn hóa tối thiểu (`source`, `source_job_id`, `url`, `scraped_at`, `content_hash`, `payload`).
-   - Thêm nguồn mới (như Greenhouse) không đụng vào logic `load_raw`, `parse`, hay `marts`.
+   - Mỗi nguồn (`SmartRecruitersAdapter`, `JobicyAdapter`, `GreenhouseAdapter`) là một class Python độc lập nhận config từ `config/sources.yaml`, trả về danh sách record chuẩn hóa tối thiểu (`source`, `source_job_id`, `url`, `scraped_at`, `content_hash`, `payload`).
+   - Thêm nguồn mới không đụng vào logic `load_raw`, `parse`, hay `marts`.
 2. **Tách riêng bước `parse_features` (Python) trước `dbt run` (SQL)**:
    - Vì `dbt-postgres` chạy SQL models, việc trích xuất kỹ năng bằng từ điển `config/skills.yaml` (với các ca regex khó như `Java` vs `JavaScript`, `C` vs `C++`/`C#`, `R`, `Go`) và tách chuỗi lương đặt ở module Python thuần (`src/parsing/`) giúp:
      - Viết **unit test cực nhanh bằng `pytest`** (không cần bật Postgres hay gọi mạng trong CI).
@@ -257,8 +258,8 @@ Quy ước chung (theo chuẩn PostgreSQL best practices):
 
 ### 4.3. Schema `staging` (dbt Views)
 
-- `staging.stg_smartrecruiters__jobs` và `staging.stg_jobicy__jobs`: trích phẳng JSONB và JOIN `raw.job_extracted_features`.
-- `staging.stg_job_postings`: `UNION ALL` hai nguồn, chuẩn hóa địa điểm qua `dbt/seeds/location_aliases.csv`, lọc cờ `is_tech_role`, chuẩn hóa `role_category`/`seniority_level` (dùng regex `\y` của PostgreSQL), quy đổi lương về `VND/tháng` qua `dbt/seeds/fx_rates.csv`.
+- `staging.stg_smartrecruiters__jobs`, `staging.stg_jobicy__jobs`, và `staging.stg_greenhouse__jobs`: trích phẳng JSONB và JOIN `raw.job_extracted_features`.
+- `staging.stg_job_postings`: `UNION ALL` ba nguồn, chuẩn hóa địa điểm qua `dbt/seeds/location_aliases.csv`, lọc cờ `is_tech_role`, chuẩn hóa `role_category`/`seniority_level` (dùng regex `\y` của PostgreSQL), quy đổi lương về `VND/tháng` qua `dbt/seeds/fx_rates.csv`.
 - `staging.int_job_postings_dedup`: gom snapshot theo `(source, source_job_id)`, tính `first_seen_date_key`/`last_seen_date_key`/`is_active`, và đánh dấu trùng **chéo nguồn** bằng `source <> FIRST_VALUE(source) OVER (PARTITION BY dedup_group_id ORDER BY first_seen_at, source, source_job_id)` mà **không xóa bản ghi**.
 
 ### 4.4. Schema `marts` (dbt Tables — Star Schema)
@@ -286,7 +287,7 @@ Quy ước chung (theo chuẩn PostgreSQL best practices):
 | **Kỹ năng** | Từ điển `config/skills.yaml` gồm tên chuẩn, nhóm (`category`) và danh sách bí danh (`aliases`). Dùng regex ranh giới từ + quy tắc đặc biệt cho các tên ngắn/trùng tiền tố. | `pytest` (`test_skill_extractor.py`) cho `Java`/`JavaScript`, `C`/`C++`/`C#`, `R`, `Go`, `Postgres`/`PostgreSQL`. |
 | **Trùng lặp** | Nội nguồn: khóa `(source, source_job_id)`. Chéo nguồn: giữ nguyên mọi bản ghi và gắn cờ `is_cross_source_duplicate` + `dedup_group_id`. | `dbt test`: `unique` trên `(source, source_job_id)` ở `fact_job_posting`; chạy lại cùng ngày giữ nguyên số dòng `raw`. |
 | **CV & PII** | Tự ẩn Email, SĐT di động & số bàn VN trước khi lưu `raw` hoặc xử lý CV RAG; từ chối định dạng sai, PDF rỗng hoặc file > 5 MB. | `pytest` (`test_pii.py`, `test_cv_reader.py`, `test_rag.py`). |
-| **CI tự động** | Toàn bộ unit test chạy trên fixture offline (không gọi mạng) + kiểm tra typecheck/build React. | GitHub Actions: `ruff check`, `pytest -v` (59 tests), `dbt parse`, `npm ci && npm run typecheck && npm run build`. |
+| **CI tự động** | Toàn bộ unit test chạy trên fixture offline (không gọi mạng) + kiểm tra typecheck/build React. | GitHub Actions: `ruff check`, `pytest -v` (60 tests), `dbt parse`, `npm ci && npm run typecheck && npm run build`. |
 
 ---
 
@@ -294,6 +295,7 @@ Quy ước chung (theo chuẩn PostgreSQL best practices):
 
 ```text
 vn-it-jobs/
+├── LICENSE                   # MIT License
 ├── CLAUDE.md                 # Quy ước dự án & checklist kiểm soát chất lượng
 ├── README.md                 # Tổng quan, số liệu vận hành & hướng dẫn chạy
 ├── docs/
@@ -307,7 +309,7 @@ vn-it-jobs/
 │   └── fx_rates.yaml         # Tỷ giá quy đổi kèm effective_date
 ├── sql/init/                 # DDL khởi tạo schemas ops, raw (gồm raw.job_embeddings)
 ├── src/
-│   ├── ingestion/            # BaseJobSourceAdapter, SmartRecruiters, Jobicy, PII scrubber
+│   ├── ingestion/            # BaseJobSourceAdapter, SmartRecruiters, Jobicy, Greenhouse, PII scrubber
 │   ├── parsing/              # Salary parser, Skill extractor, CV reader (PDF/DOCX/TXT/MD)
 │   ├── db/                   # Idempotent loader, ops.pipeline_runs, anomaly monitor
 │   ├── rag/                  # Gemini client, Qdrant / PostgresBackedQdrantStore, indexer, advisor
@@ -322,7 +324,7 @@ vn-it-jobs/
 ├── dbt/                      # Dự án dbt-core (seeds, staging views, marts Star Schema, 75 tests)
 ├── airflow/dags/             # Daily DAG (vn_it_jobs_daily)
 ├── scripts/                  # reconcile_phase5.py (đối chiếu FastAPI vs SQL marts)
-├── tests/                    # 59 unit tests + fixtures offline
+├── tests/                    # 60 unit tests + fixtures offline
 ├── .github/workflows/        # ci.yml (Python + Node) & daily_pipeline.yml (Cron + RAG index)
 ├── Dockerfile                # Image local (app / api)
 ├── Dockerfile.api            # Image tối ưu cho Render Free
