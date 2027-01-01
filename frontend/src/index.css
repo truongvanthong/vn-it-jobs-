@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Subtle dot-grid backdrop for SaaS analytics polish */
+.bg-analytics-grid {
+  background-image: radial-gradient(rgba(99, 102, 241, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.dark .bg-analytics-grid {
+  background-image: radial-gradient(rgba(129, 140, 248, 0.1) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Markdown styling for Gemini RAG advice */
+.rag-prose h1,
+.rag-prose h2,
+.rag-prose h3 {
+  @apply font-display font-semibold text-slate-900 dark:text-zinc-100 mt-4 mb-2;
+}
+.rag-prose h3 {
+  @apply text-base;
+}
+.rag-prose p {
+  @apply text-sm leading-relaxed text-slate-700 dark:text-zinc-300 mb-2.5;
+}
+.rag-prose ul,
+.rag-prose ol {
+  @apply list-disc pl-5 space-y-1.5 text-sm text-slate-700 dark:text-zinc-300 mb-3;
+}
+.rag-prose strong {
+  @apply font-semibold text-slate-900 dark:text-zinc-50;
+}
+.rag-prose code {
+  @apply font-mono text-xs px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300;
+}

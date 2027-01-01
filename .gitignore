@@ -23,6 +23,12 @@ dbt/logs/
 dbt/dbt_packages/
 dbt/.user.yml
 
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.local
+
 # Local data / IDE / OS
 pgdata/
 .vscode/

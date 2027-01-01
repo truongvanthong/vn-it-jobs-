@@ -36,3 +36,28 @@ jobs:
           POSTGRES_USER: vn_it_jobs
           POSTGRES_PASSWORD: ci_dummy_password
         run: dbt parse --project-dir dbt --profiles-dir dbt
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Typecheck TypeScript
+        run: npm run typecheck
+
+      - name: Build production bundle
+        run: npm run build
