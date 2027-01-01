@@ -1,13 +1,14 @@
 # VN IT Job Market Data Platform
 
-Nền tảng dữ liệu tự động thu thập tin tuyển dụng IT tại Việt Nam hằng ngày từ các **Official Public APIs hợp lệ**, làm sạch dữ liệu (lương, kỹ năng, địa điểm, chống trùng), lưu kho theo **Star Schema** bằng `PostgreSQL + dbt-core`, lập lịch & giám sát bằng `Apache Airflow` / `GitHub Actions`, và phục vụ qua `FastAPI` + `Streamlit Dashboard`.
+Nền tảng dữ liệu tự động thu thập tin tuyển dụng IT tại Việt Nam hằng ngày từ các **Official Public APIs hợp lệ**, làm sạch dữ liệu (lương, kỹ năng, địa điểm, chống trùng), lưu kho theo **Star Schema** bằng `PostgreSQL + dbt-core`, lập lịch & giám sát bằng `Apache Airflow` / `GitHub Actions`, và phục vụ qua `FastAPI`, `React + TypeScript + Tailwind Web App` (Vercel) và `Streamlit Dashboard`.
 
 ## Demo trực tuyến (\$0/tháng — Free Tier Stack)
 
-- **Streamlit Dashboard (Analytics + RAG CV Advisor):** https://vn-it-jobs.streamlit.app/
-- **FastAPI Swagger UI:** https://vn-it-jobs-api.onrender.com/docs
+- **Web App chính (React + TypeScript + Tailwind + Dark/Light Mode — Vercel):** https://vn-it-jobs.vercel.app/
+- **FastAPI Swagger UI (Render Free):** https://vn-it-jobs-api.onrender.com/docs
 - **FastAPI Health Check:** https://vn-it-jobs-api.onrender.com/health
 - **RAG Vector Status (Qdrant + Gemini):** https://vn-it-jobs-api.onrender.com/rag/status
+- **Streamlit Data Explorer (Backup UI):** https://vn-it-jobs.streamlit.app/
 - **GitHub Actions CI & Daily Pipeline:** https://github.com/truongvanthong/vn-it-jobs-/actions
 
 *(Lưu ý: FastAPI chạy trên Render Free sẽ ngủ sau 15 phút không có truy cập; lần mở đầu tiên có thể mất ~30–45 giây để khởi động lại.)*
@@ -51,7 +52,8 @@ flowchart LR
     end
 
     subgraph Serving["Serving Layer"]
-        API["FastAPI (:8000)\n/health, /jobs, /stats/*"]
+        API["FastAPI (:8000)\n/health, /jobs, /stats/*, /rag/*"]
+        WEB["React + TypeScript + Tailwind\n(Vercel — Dark/Light Analytics)"]
         UI["Streamlit Dashboard (:8501)"]
     end
 
