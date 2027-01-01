@@ -77,12 +77,10 @@ Mọi nguồn được duyệt phải cài đặt theo cùng một interface `Ba
 
 ---
 
-## 4. Đề xuất lộ trình nguồn dữ liệu
+## 4. Nguồn dữ liệu đang vận hành thực tế
 
-- **Giai đoạn 2 (Bắt đầu với 1 nguồn theo đúng `CLAUDE.md`)**:
-  - **Nguồn 1**: **SmartRecruiters Public Posting API** (`country=vn`), cấu hình danh sách công ty IT/R&D tại Việt Nam trong `config/smartrecruiters_companies.yaml` (khởi đầu với Grab, BoschGroup, SmartOSC, Inspectorio và khảo sát bổ sung thêm các công ty IT khác dùng SmartRecruiters tại VN trước khi code Giai đoạn 2).
-- **Sau khi Nguồn 1 chạy ổn định (cuối Giai đoạn 2 hoặc trước Giai đoạn 4)**:
-  - **Nguồn 2**: Tùy quyết định của bạn giữa:
-    - **Jobicy Public API (`geo=vietnam` / `geo=apac`)** (ưu điểm: bổ sung dữ liệu **lương USD** thật cho biểu đồ phân bố lương + remote market VN), **hoặc**
-    - **Greenhouse Public Job Board API** (ưu điểm: bổ sung thêm công ty IT on-site tại TP.HCM/HN như Axon, NAVER Vietnam).
-    - Hoặc tích hợp lần lượt cả hai vì cùng một interface `BaseJobSourceAdapter`.
+Hệ thống đã triển khai hoàn chỉnh **2 nguồn Official Public API hợp lệ** theo cùng interface `BaseJobSourceAdapter` (cấu hình trong `config/sources.yaml`):
+
+- **Nguồn 1 — SmartRecruiters Public Posting API (`country=vn`):** thu thập tin IT thực tế tại Việt Nam (TP.HCM, Hà Nội, Đà Nẵng) từ các công ty công nghệ có văn phòng tại VN (`Grab`, `BoschGroup`, `SmartOSC`, `inspectorio`, `AveryDennison`, ...), có lọc IT qua `config/it_filter.yaml`.
+- **Nguồn 2 — Jobicy Public Jobs API (`geo=vietnam` / `geo=apac`):** bổ sung tin tuyển dụng IT remote chấp nhận ứng viên Việt Nam/APAC và dữ liệu lương công bố (`USD`).
+- **Mở rộng tương lai (tùy chọn):** **Greenhouse Public Job Board API** (`axon`, `navervietnam`, `binance`, ...) có thể thêm bất kỳ lúc nào mà không cần sửa `load_raw`, `parsing`, hay `marts`.
