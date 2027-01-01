@@ -1,7 +1,9 @@
+import json
 import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -39,12 +41,92 @@ class HistoricalBaseline:
 
 
 @dataclass(frozen=True)
+class DbtRunSummary:
+    models_passed: int | None = None
+    models_failed: int = 0
+    tests_passed: int | None = None
+    tests_failed: int | None = None
+    failed_nodes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class ReportResult:
     run_date: date
+    status: str
     total_extracted: int
     total_loaded_raw: int
     stale_runs_cleaned: int
+    dbt_models_passed: int | None
+    dbt_tests_failed: int | None
     alerts: list[dict[str, object]]
+
+
+def _load_dbt_results_list(path: Path | str | None) -> list[dict[str, object]] | None:
+    if path is None:
+        return None
+    file_path = Path(path)
+    if not file_path.is_file():
+        logger.warning("dbt run_results artifact not found at %s", file_path)
+        return None
+    try:
+        payload = json.loads(file_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.warning("Failed reading dbt run_results artifact %s: %s", file_path, exc)
+        return None
+    results = payload.get("results") if isinstance(payload, dict) else None
+    if not isinstance(results, list):
+        logger.warning("Invalid dbt run_results format in %s: missing 'results' list", file_path)
+        return None
+    return [item for item in results if isinstance(item, dict)]
+
+
+def parse_dbt_run_results(
+    run_results_path: Path | str | None = None,
+    test_results_path: Path | str | None = None,
+) -> DbtRunSummary:
+    """Parse actual model/test pass-fail counts from dbt run_results.json artifacts."""
+    models_passed: int | None = None
+    models_failed = 0
+    tests_passed: int | None = None
+    tests_failed: int | None = None
+    failed_nodes: list[str] = []
+
+    run_items = _load_dbt_results_list(run_results_path)
+    if run_items is not None:
+        models_passed = 0
+        for item in run_items:
+            unique_id = str(item.get("unique_id") or "")
+            if not unique_id.startswith("model."):
+                continue
+            status = str(item.get("status") or "").lower()
+            if status == "success":
+                models_passed += 1
+            elif status in {"error", "fail"}:
+                models_failed += 1
+                failed_nodes.append(unique_id)
+
+    test_items = _load_dbt_results_list(test_results_path)
+    if test_items is not None:
+        tests_passed = 0
+        tests_failed = 0
+        for item in test_items:
+            unique_id = str(item.get("unique_id") or "")
+            if not unique_id.startswith("test."):
+                continue
+            status = str(item.get("status") or "").lower()
+            if status == "pass":
+                tests_passed += 1
+            elif status in {"fail", "error"}:
+                tests_failed += 1
+                failed_nodes.append(unique_id)
+
+    return DbtRunSummary(
+        models_passed=models_passed,
+        models_failed=models_failed,
+        tests_passed=tests_passed,
+        tests_failed=tests_failed,
+        failed_nodes=tuple(failed_nodes),
+    )
 
 
 def evaluate_anomalies(
@@ -151,11 +233,25 @@ def run_daily_report(
     run_date: date | None = None,
     dbt_models_passed: int | None = None,
     dbt_tests_failed: int | None = None,
+    dbt_run_results_path: Path | str | None = None,
+    dbt_test_results_path: Path | str | None = None,
+    dbt_failed: bool = False,
 ) -> ReportResult:
     """Aggregate source runs for run_date, evaluate anomalies, and record ops summary."""
     now_utc = datetime.now(UTC)
     target_date = run_date or now_utc.astimezone(ZoneInfo(settings.tz)).date()
     effective_dag_run_id = dag_run_id or f"report__{now_utc.strftime('%Y%m%dT%H%M%S%fZ')}"
+
+    dbt_summary = parse_dbt_run_results(
+        run_results_path=dbt_run_results_path,
+        test_results_path=dbt_test_results_path,
+    )
+    effective_models_passed = (
+        dbt_summary.models_passed if dbt_summary.models_passed is not None else dbt_models_passed
+    )
+    effective_tests_failed = (
+        dbt_summary.tests_failed if dbt_summary.tests_failed is not None else dbt_tests_failed
+    )
 
     stale_cleaned = cleanup_stale_running_runs(settings)
     if stale_cleaned > 0:
@@ -265,6 +361,48 @@ def run_daily_report(
                         (Jsonb(src_alerts), src_run_id),
                     )
 
+        report_status = "success"
+        error_parts: list[str] = []
+
+        if dbt_summary.models_failed > 0:
+            report_status = "failed"
+            error_parts.append(f"dbt_models_failed={dbt_summary.models_failed}")
+            all_alerts.append(
+                {
+                    "code": "dbt_run_failed",
+                    "source": "all",
+                    "failed_count": dbt_summary.models_failed,
+                    "failed_nodes": list(dbt_summary.failed_nodes[:20]),
+                    "message": f"dbt run failed: {dbt_summary.models_failed} model(s) failed",
+                }
+            )
+
+        if effective_tests_failed is not None and effective_tests_failed > 0:
+            report_status = "failed"
+            error_parts.append(f"dbt_tests_failed={effective_tests_failed}")
+            all_alerts.append(
+                {
+                    "code": "dbt_test_failed",
+                    "source": "all",
+                    "failed_count": effective_tests_failed,
+                    "failed_nodes": list(dbt_summary.failed_nodes[:20]),
+                    "message": f"dbt test failed: {effective_tests_failed} test(s) failed",
+                }
+            )
+
+        if dbt_failed and report_status != "failed":
+            report_status = "failed"
+            error_parts.append("dbt_execution_failed")
+            all_alerts.append(
+                {
+                    "code": "dbt_execution_failed",
+                    "source": "all",
+                    "message": "dbt step failed before producing passing results",
+                }
+            )
+
+        error_message = "; ".join(error_parts) if error_parts else None
+
         # Upsert daily aggregate summary row (source = 'all')
         with conn.cursor() as cur:
             cur.execute(
@@ -282,12 +420,13 @@ def run_daily_report(
                     skipped_duplicate_count,
                     dbt_models_passed,
                     dbt_tests_failed,
-                    alert_flags
+                    alert_flags,
+                    error_message
                 )
-                VALUES (%s, %s, %s, 'all', 'success', %s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, 'all', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (dag_run_id, source)
                 DO UPDATE SET
-                    status = 'success',
+                    status = EXCLUDED.status,
                     finished_at = EXCLUDED.finished_at,
                     extracted_count = EXCLUDED.extracted_count,
                     loaded_raw_count = EXCLUDED.loaded_raw_count,
@@ -298,20 +437,23 @@ def run_daily_report(
                     dbt_tests_failed = COALESCE(
                         EXCLUDED.dbt_tests_failed, ops.pipeline_runs.dbt_tests_failed
                     ),
-                    alert_flags = EXCLUDED.alert_flags
+                    alert_flags = EXCLUDED.alert_flags,
+                    error_message = EXCLUDED.error_message
                 """,
                 (
                     dag_id,
                     effective_dag_run_id,
                     target_date,
+                    report_status,
                     now_utc,
                     datetime.now(UTC),
                     total_extracted,
                     total_loaded_raw,
                     total_skipped,
-                    dbt_models_passed,
-                    dbt_tests_failed,
+                    effective_models_passed,
+                    effective_tests_failed,
                     Jsonb(all_alerts),
+                    error_message,
                 ),
             )
         conn.commit()
@@ -323,7 +465,11 @@ def run_daily_report(
             try:
                 httpx.post(
                     settings.alert_webhook_url,
-                    json={"run_date": str(target_date), "alerts": all_alerts},
+                    json={
+                        "run_date": str(target_date),
+                        "status": report_status,
+                        "alerts": all_alerts,
+                    },
                     timeout=10.0,
                 )
             except httpx.HTTPError as exc:
@@ -331,8 +477,11 @@ def run_daily_report(
 
     return ReportResult(
         run_date=target_date,
+        status=report_status,
         total_extracted=total_extracted,
         total_loaded_raw=total_loaded_raw,
         stale_runs_cleaned=stale_cleaned,
+        dbt_models_passed=effective_models_passed,
+        dbt_tests_failed=effective_tests_failed,
         alerts=all_alerts,
     )

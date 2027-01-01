@@ -44,6 +44,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Bootstrap warehouse schemas (idempotent)
+        id: bootstrap
         run: python -m src.cli init-db
 
       - name: Ingest Source 1 (SmartRecruiters VN)
@@ -70,19 +71,31 @@ jobs:
       - name: Parse salary and skills features
         run: python -m src.cli parse
 
-      - name: Run dbt seed, models, and data quality tests
-        run: |
-          dbt seed --project-dir dbt --profiles-dir dbt
-          dbt run --project-dir dbt --profiles-dir dbt
-          dbt test --project-dir dbt --profiles-dir dbt
+      - name: Run dbt seed
+        id: dbt_seed
+        run: dbt seed --project-dir dbt --profiles-dir dbt --target-path /tmp/dbt_seed_target
 
-      - name: Record pipeline report and anomaly checks
+      - name: Run dbt models (staging -> marts)
+        id: dbt_run
+        run: dbt run --project-dir dbt --profiles-dir dbt --target-path /tmp/dbt_run_target
+
+      - name: Run dbt data quality tests
+        id: dbt_test
+        run: dbt test --project-dir dbt --profiles-dir dbt --target-path /tmp/dbt_test_target
+
+      - name: Record pipeline report and anomaly checks (always runs even if dbt fails)
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
         run: |
+          DBT_FAILED_ARG=""
+          if [ "${{ steps.dbt_seed.outcome }}" != "success" ] || [ "${{ steps.dbt_run.outcome }}" != "success" ] || [ "${{ steps.dbt_test.outcome }}" != "success" ]; then
+            DBT_FAILED_ARG="--dbt-failed"
+          fi
           python -m src.cli report \
             --dag-id github_actions_daily \
             --dag-run-id "gha__${{ github.run_id }}" \
-            --dbt-models-passed 11 \
-            --dbt-tests-failed 0
+            --dbt-run-results /tmp/dbt_run_target/run_results.json \
+            --dbt-test-results /tmp/dbt_test_target/run_results.json \
+            $DBT_FAILED_ARG
 
       - name: Index active jobs into Qdrant for RAG (if GEMINI_API_KEY configured)
         run: |

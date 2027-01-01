@@ -126,10 +126,17 @@ def _cmd_report(args: argparse.Namespace, settings: Settings) -> int:
         run_date=target_date,
         dbt_models_passed=args.dbt_models_passed,
         dbt_tests_failed=args.dbt_tests_failed,
+        dbt_run_results_path=args.dbt_run_results,
+        dbt_test_results_path=args.dbt_test_results,
+        dbt_failed=args.dbt_failed,
     )
     print(
-        f"run_date={result.run_date} total_extracted={result.total_extracted} "
-        f"total_loaded_raw={result.total_loaded_raw} stale_cleaned={result.stale_runs_cleaned} "
+        f"run_date={result.run_date} status={result.status} "
+        f"total_extracted={result.total_extracted} "
+        f"total_loaded_raw={result.total_loaded_raw} "
+        f"dbt_models_passed={result.dbt_models_passed} "
+        f"dbt_tests_failed={result.dbt_tests_failed} "
+        f"stale_cleaned={result.stale_runs_cleaned} "
         f"alerts={len(result.alerts)}"
     )
     return 0
@@ -225,6 +232,17 @@ def main(argv: list[str] | None = None) -> int:
     report_parser.add_argument("--dag-id", default="vn_it_jobs_daily")
     report_parser.add_argument("--dag-run-id", default=None)
     report_parser.add_argument("--run-date", default=None, help="YYYY-MM-DD")
+    report_parser.add_argument(
+        "--dbt-run-results", default=None, help="Path to dbt run run_results.json"
+    )
+    report_parser.add_argument(
+        "--dbt-test-results", default=None, help="Path to dbt test run_results.json"
+    )
+    report_parser.add_argument(
+        "--dbt-failed",
+        action="store_true",
+        help="Mark report status as failed when dbt step exited non-zero",
+    )
     report_parser.add_argument("--dbt-models-passed", type=int, default=None)
     report_parser.add_argument("--dbt-tests-failed", type=int, default=None)
 

@@ -9,13 +9,17 @@ from datetime import datetime, timedelta
 import pendulum
 from airflow import DAG
 from airflow.operators.bash import BashOperator
+from airflow.utils.trigger_rule import TriggerRule
 
 VN_TZ = pendulum.timezone("Asia/Ho_Chi_Minh")
 STAGING_DIR = "/tmp/vn_it_jobs/{{ ds_nodash }}"
+DBT_RUN_TARGET = f"{STAGING_DIR}/dbt_run_target"
+DBT_TEST_TARGET = f"{STAGING_DIR}/dbt_test_target"
+DBT_FAILED_FLAG = f"{STAGING_DIR}/dbt_failed.flag"
 APP_WORKDIR = "/opt/airflow/project"
-DBT_FLAGS = (
+DBT_BASE_FLAGS = (
     f"--project-dir {APP_WORKDIR}/dbt --profiles-dir {APP_WORKDIR}/dbt "
-    "--log-path /tmp/dbt_logs --target-path /tmp/dbt_target"
+    "--log-path /tmp/dbt_logs"
 )
 
 default_args = {
@@ -96,25 +100,44 @@ with DAG(
 
     dbt_seed = BashOperator(
         task_id="dbt_seed",
-        bash_command=f"cd {APP_WORKDIR} && dbt seed {DBT_FLAGS}",
+        bash_command=(
+            f"mkdir -p {STAGING_DIR} && rm -f {DBT_FAILED_FLAG} && "
+            f"cd {APP_WORKDIR} && "
+            f"(dbt seed {DBT_BASE_FLAGS} --target-path {STAGING_DIR}/dbt_seed_target "
+            f"|| (touch {DBT_FAILED_FLAG} && exit 1))"
+        ),
     )
 
     dbt_run = BashOperator(
         task_id="dbt_run",
-        bash_command=f"cd {APP_WORKDIR} && dbt run {DBT_FLAGS}",
+        bash_command=(
+            f"mkdir -p {DBT_RUN_TARGET} && cd {APP_WORKDIR} && "
+            f"(dbt run {DBT_BASE_FLAGS} --target-path {DBT_RUN_TARGET} "
+            f"|| (touch {DBT_FAILED_FLAG} && exit 1))"
+        ),
     )
 
     dbt_test = BashOperator(
         task_id="dbt_test",
-        bash_command=f"cd {APP_WORKDIR} && dbt test {DBT_FLAGS}",
+        bash_command=(
+            f"mkdir -p {DBT_TEST_TARGET} && cd {APP_WORKDIR} && "
+            f"(dbt test {DBT_BASE_FLAGS} --target-path {DBT_TEST_TARGET} "
+            f"|| (touch {DBT_FAILED_FLAG} && exit 1))"
+        ),
     )
 
     report = BashOperator(
         task_id="report",
+        trigger_rule=TriggerRule.ALL_DONE,
         bash_command=(
-            f"cd {APP_WORKDIR} && python -m src.cli report "
+            f"cd {APP_WORKDIR} && "
+            f'DBT_FAILED_ARG=""; '
+            f'if [ -f "{DBT_FAILED_FLAG}" ]; then DBT_FAILED_ARG="--dbt-failed"; fi; '
+            f"python -m src.cli report "
             "--dag-id {{ dag.dag_id }} --dag-run-id {{ run_id }} --run-date {{ ds }} "
-            "--dbt-models-passed 11 --dbt-tests-failed 0"
+            f"--dbt-run-results {DBT_RUN_TARGET}/run_results.json "
+            f"--dbt-test-results {DBT_TEST_TARGET}/run_results.json "
+            "$DBT_FAILED_ARG"
         ),
     )
 
