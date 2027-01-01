@@ -12,6 +12,16 @@ class RagStatusResponse(BaseModel):
     detail: str | None = None
 
 
+class ParsedCVResponse(BaseModel):
+    filename: str
+    file_type: str
+    page_count: int | None
+    char_count: int
+    detected_skills: list[str]
+    inferred_role_category: str | None
+    redacted_text: str
+
+
 class SkillGapRequest(BaseModel):
     cv_text: str = Field(min_length=5, max_length=12000)
     target_role: str | None = None

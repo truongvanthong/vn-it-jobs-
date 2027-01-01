@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
 
 from src.api.repository import WarehouseRepository
 from src.api.schemas import (
@@ -11,16 +11,26 @@ from src.api.schemas import (
     SkillsStatsResponse,
 )
 from src.config import Settings, load_yaml_config
+from src.ingestion.pii import scrub_text_pii
+from src.parsing.cv_reader import MAX_CV_FILE_BYTES, parse_cv_upload
 from src.parsing.skills import SkillExtractor
 from src.rag.advisor import SkillGapAdvisor
 from src.rag.gemini_client import GeminiRagClient
 from src.rag.qdrant_store import build_vector_store
-from src.rag.schemas import RagStatusResponse, SkillGapRequest, SkillGapResponse
+from src.rag.schemas import (
+    ParsedCVResponse,
+    RagStatusResponse,
+    SkillGapRequest,
+    SkillGapResponse,
+)
 
 app = FastAPI(
     title="VN IT Job Market Data Platform API",
-    version="0.2.0",
-    description="REST API serving Vietnam IT job market analytics and RAG CV skill-gap advisor.",
+    version="0.3.0",
+    description=(
+        "REST API serving Vietnam IT job market analytics and RAG CV skill-gap advisor "
+        "(supports PDF/DOCX/TXT/MD CV upload with in-memory PII redaction)."
+    ),
 )
 
 
@@ -28,11 +38,18 @@ def get_settings() -> Settings:
     return Settings()
 
 
+def get_skill_extractor() -> SkillExtractor:
+    return SkillExtractor(load_yaml_config("skills.yaml"))
+
+
 def get_repository(settings: Annotated[Settings, Depends(get_settings)]) -> WarehouseRepository:
     return WarehouseRepository(settings)
 
 
-def get_rag_advisor(settings: Annotated[Settings, Depends(get_settings)]) -> SkillGapAdvisor:
+def get_rag_advisor(
+    settings: Annotated[Settings, Depends(get_settings)],
+    extractor: Annotated[SkillExtractor, Depends(get_skill_extractor)],
+) -> SkillGapAdvisor:
     if not settings.gemini_api_key:
         raise HTTPException(
             status_code=503,
@@ -43,7 +60,6 @@ def get_rag_advisor(settings: Annotated[Settings, Depends(get_settings)]) -> Ski
             status_code=503,
             detail="RAG is not configured: missing QDRANT_URL.",
         )
-    extractor = SkillExtractor(load_yaml_config("skills.yaml"))
     llm_client = GeminiRagClient(
         api_key=settings.gemini_api_key,
         embedding_model=settings.gemini_embedding_model,
@@ -55,6 +71,7 @@ def get_rag_advisor(settings: Annotated[Settings, Depends(get_settings)]) -> Ski
 
 RepoDep = Annotated[WarehouseRepository, Depends(get_repository)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+ExtractorDep = Annotated[SkillExtractor, Depends(get_skill_extractor)]
 AdvisorDep = Annotated[SkillGapAdvisor, Depends(get_rag_advisor)]
 
 
@@ -166,10 +183,75 @@ def rag_status(settings: SettingsDep) -> RagStatusResponse:
     )
 
 
+@app.post("/rag/parse-cv", response_model=ParsedCVResponse)
+async def rag_parse_cv(
+    extractor: ExtractorDep,
+    file: Annotated[UploadFile, File(description="CV file (.pdf, .docx, .txt, .md, max 5 MB)")],
+) -> ParsedCVResponse:
+    raw_bytes = await file.read(MAX_CV_FILE_BYTES + 1)
+    try:
+        parsed = parse_cv_upload(
+            filename=file.filename or "cv.txt",
+            content=raw_bytes,
+            skill_extractor=extractor,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return ParsedCVResponse(
+        filename=parsed.filename,
+        file_type=parsed.file_type,
+        page_count=parsed.page_count,
+        char_count=parsed.char_count,
+        detected_skills=parsed.detected_skills,
+        inferred_role_category=parsed.inferred_role_category,
+        redacted_text=parsed.redacted_text,
+    )
+
+
 @app.post("/rag/skill-gap", response_model=SkillGapResponse)
 def rag_skill_gap(payload: SkillGapRequest, advisor: AdvisorDep) -> SkillGapResponse:
+    sanitized_request = payload.model_copy(update={"cv_text": scrub_text_pii(payload.cv_text)})
     try:
-        return advisor.analyze(payload)
+        return advisor.analyze(sanitized_request)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"RAG analysis failed: {exc}",
+        ) from exc
+
+
+@app.post("/rag/skill-gap-file", response_model=SkillGapResponse)
+async def rag_skill_gap_file(
+    advisor: AdvisorDep,
+    extractor: ExtractorDep,
+    file: Annotated[UploadFile, File(description="CV file (.pdf, .docx, .txt, .md, max 5 MB)")],
+    target_role: Annotated[str | None, Form()] = None,
+    city: Annotated[str | None, Form()] = None,
+    is_remote: Annotated[bool | None, Form()] = None,
+    top_k: Annotated[int, Form(ge=1, le=20)] = 8,
+) -> SkillGapResponse:
+    raw_bytes = await file.read(MAX_CV_FILE_BYTES + 1)
+    try:
+        parsed = parse_cv_upload(
+            filename=file.filename or "cv.txt",
+            content=raw_bytes,
+            skill_extractor=extractor,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    req = SkillGapRequest(
+        cv_text=parsed.redacted_text,
+        target_role=target_role or parsed.inferred_role_category,
+        city=city,
+        is_remote=is_remote,
+        top_k=top_k,
+    )
+    try:
+        return advisor.analyze(req)
     except HTTPException:
         raise
     except Exception as exc:

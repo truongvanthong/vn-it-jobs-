@@ -1,3 +1,5 @@
+import contextlib
+import hashlib
 import os
 from datetime import datetime
 from typing import Any
@@ -57,6 +59,13 @@ def fetch_api(path: str, params: dict[str, Any] | None = None) -> dict[str, Any]
 
 def post_api(path: str, body: dict[str, Any]) -> dict[str, Any]:
     resp = httpx.post(f"{API_BASE_URL}{path}", json=body, timeout=60.0)
+    resp.raise_for_status()
+    return resp.json()
+
+
+def post_cv_file(filename: str, content: bytes, content_type: str) -> dict[str, Any]:
+    files = {"file": (filename, content, content_type or "application/octet-stream")}
+    resp = httpx.post(f"{API_BASE_URL}/rag/parse-cv", files=files, timeout=45.0)
     resp.raise_for_status()
     return resp.json()
 
@@ -281,8 +290,13 @@ def _render_market_tab(
 def _render_rag_tab() -> None:
     st.subheader("🤖 Phân tích kỹ năng còn thiếu từ CV (RAG: Qdrant + Gemini)")
     st.caption(
-        "Dán kỹ năng hoặc tóm tắt CV của bạn — hệ thống truy hồi các tin tuyển dụng thật "
-        "từ Qdrant, đối chiếu kỹ năng chuẩn hóa và dùng Gemini tổng hợp lộ trình có trích dẫn."
+        "Tải lên file CV (PDF, DOCX, TXT, MD) hoặc dán trực tiếp kỹ năng — hệ thống tự lọc "
+        "kỹ năng chuẩn hóa, truy hồi các tin tuyển dụng thật từ Qdrant và dùng Gemini đề xuất "
+        "kỹ năng cần bổ sung kèm trích dẫn."
+    )
+    st.caption(
+        "🔒 Bảo mật: File CV chỉ xử lý tạm trong bộ nhớ, tự động ẩn email/SĐT cá nhân "
+        "trước khi gửi AI và KHÔNG lưu vào cơ sở dữ liệu."
     )
 
     try:
@@ -306,19 +320,104 @@ def _render_rag_tab() -> None:
                 f"{rag_st.get('detail') or ''}"
             )
 
-    default_cv = (
-        "Data Engineer có kinh nghiệm Python, SQL, PostgreSQL, FastAPI, Apache Airflow, "
-        "Docker, Git và RAG. Muốn ứng tuyển vị trí Data Engineer / Backend Data tại Việt Nam."
-    )
-    cv_text = st.text_area(
-        "Dán kỹ năng / tóm tắt CV của bạn",
-        value=default_cv,
-        height=140,
+    input_mode = st.radio(
+        "Chọn cách nhập CV",
+        ["📄 Tải lên file CV (PDF, DOCX, TXT, MD)", "✍️ Dán text / kỹ năng trực tiếp"],
+        horizontal=True,
     )
 
+    effective_cv_text = ""
+    suggested_role: str | None = None
+
+    if input_mode.startswith("📄"):
+        uploaded = st.file_uploader(
+            "Tải lên file CV của bạn (tối đa 5 MB)",
+            type=["pdf", "docx", "txt", "md"],
+            help="Hỗ trợ PDF có text, Word (.docx, kể cả kỹ năng nằm trong bảng), .txt, .md.",
+        )
+        if uploaded is not None:
+            file_bytes = uploaded.getvalue()
+            file_sig = hashlib.sha256(file_bytes).hexdigest()
+            cached = st.session_state.get("parsed_cv_cache")
+            if not cached or cached.get("sig") != file_sig:
+                with st.spinner(f"Đang đọc file `{uploaded.name}`, ẩn PII và lọc kỹ năng..."):
+                    try:
+                        parsed_cv = post_cv_file(
+                            filename=uploaded.name,
+                            content=file_bytes,
+                            content_type=uploaded.type or "application/octet-stream",
+                        )
+                    except httpx.HTTPStatusError as exc:
+                        detail = exc.response.text
+                        with contextlib.suppress(Exception):
+                            detail = exc.response.json().get("detail", detail)
+                        st.error(f"Không đọc được file CV: {detail}")
+                        return
+                    except Exception as exc:
+                        st.error(f"Lỗi kết nối API khi đọc CV: {exc}")
+                        return
+                st.session_state["parsed_cv_cache"] = {"sig": file_sig, "data": parsed_cv}
+            else:
+                parsed_cv = cached["data"]
+
+            detected = parsed_cv.get("detected_skills") or []
+            suggested_role = parsed_cv.get("inferred_role_category")
+            page_info = (
+                f" · {parsed_cv['page_count']} trang" if parsed_cv.get("page_count") else ""
+            )
+            st.info(
+                f"Đã đọc **{parsed_cv['filename']}** (`{parsed_cv['file_type'].upper()}`"
+                f"{page_info} · {parsed_cv['char_count']:,} ký tự) — "
+                f"lọc được **{len(detected)} kỹ năng**."
+                + (
+                    f" Gợi ý nhóm vị trí: **`{suggested_role}`**."
+                    if suggested_role
+                    else ""
+                )
+            )
+            if detected:
+                st.markdown(
+                    "**Kỹ năng lọc tự động từ CV:** "
+                    + ", ".join(f"`{s}`" for s in detected)
+                )
+            else:
+                st.warning(
+                    "Chưa lọc được kỹ năng chuẩn nào từ file CV này. "
+                    "Bạn có thể bổ sung thêm kỹ năng ở ô bên dưới trước khi phân tích."
+                )
+
+            extra_skills = st.text_input(
+                "Bổ sung thêm kỹ năng hoặc mục tiêu nghề nghiệp (tùy chọn)",
+                placeholder="Ví dụ: muốn chuyển sang Data Engineer, có thêm dbt, AWS...",
+            )
+            with st.expander("Xem trước nội dung CV (đã tự động ẩn email & SĐT cá nhân)"):
+                st.text(parsed_cv.get("redacted_text", "")[:3000])
+
+            effective_cv_text = parsed_cv.get("redacted_text", "")
+            if extra_skills.strip():
+                effective_cv_text = f"{effective_cv_text}\n\nAdditional skills: {extra_skills}"
+    else:
+        default_cv = (
+            "Data Engineer có kinh nghiệm Python, SQL, PostgreSQL, FastAPI, Apache Airflow, "
+            "Docker, Git và RAG. Muốn ứng tuyển vị trí Data Engineer / Backend Data tại Việt Nam."
+        )
+        effective_cv_text = st.text_area(
+            "Dán kỹ năng / tóm tắt CV của bạn",
+            value=default_cv,
+            height=140,
+        )
+
+    default_role_idx = (
+        ROLE_OPTIONS.index(suggested_role) if suggested_role in ROLE_OPTIONS else 0
+    )
     col_r1, col_r2, col_r3 = st.columns(3)
     with col_r1:
-        rag_role = st.selectbox("Nhóm vị trí mục tiêu (tùy chọn)", ROLE_OPTIONS, key="rag_role")
+        rag_role = st.selectbox(
+            "Nhóm vị trí mục tiêu (tùy chọn)",
+            ROLE_OPTIONS,
+            index=default_role_idx,
+            key=f"rag_role_{suggested_role or 'manual'}",
+        )
     with col_r2:
         rag_remote = st.selectbox(
             "Hình thức (tùy chọn)", ["Tất cả", "On-site", "Remote"], key="rag_remote"
@@ -329,15 +428,15 @@ def _render_rag_tab() -> None:
         )
 
     if st.button("Phân tích kỹ năng còn thiếu", type="primary"):
-        if len(cv_text.strip()) < 5:
-            st.error("Vui lòng nhập ít nhất 5 ký tự mô tả kỹ năng trong CV.")
+        if len(effective_cv_text.strip()) < 5:
+            st.error("Vui lòng tải lên file CV hoặc nhập ít nhất 5 ký tự mô tả kỹ năng.")
             return
         with st.spinner("Đang truy hồi tin tuyển dụng từ Qdrant và phân tích bằng Gemini..."):
             try:
                 result = post_api(
                     "/rag/skill-gap",
                     {
-                        "cv_text": cv_text.strip(),
+                        "cv_text": effective_cv_text.strip(),
                         "target_role": None if rag_role == "Tất cả" else rag_role,
                         "is_remote": None if rag_remote == "Tất cả" else (rag_remote == "Remote"),
                         "top_k": top_k,
@@ -350,31 +449,64 @@ def _render_rag_tab() -> None:
                 st.error(f"Lỗi kết nối API RAG: {exc}")
                 return
 
-        m1, m2, m3 = st.columns(3)
-        m1.metric("Kỹ năng nhận diện từ CV", len(result["cv_skills"]))
+        # Average skill match score across retrieved jobs
+        job_match_pcts = [
+            (len(c["matched_skills"]) / len(c["job_skills"]) * 100.0)
+            for c in result["citations"]
+            if c.get("job_skills")
+        ]
+        avg_match_pct = sum(job_match_pcts) / len(job_match_pcts) if job_match_pcts else 0.0
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Kỹ năng từ CV", len(result["cv_skills"]))
         m2.metric("Kỹ năng khớp thị trường", len(result["matched_skills"]))
-        m3.metric("Kỹ năng còn thiếu phát hiện", len(result["missing_skills"]))
+        m3.metric("Kỹ năng còn thiếu", len(result["missing_skills"]))
+        m4.metric("Độ khớp TB (Top-K)", f"{avg_match_pct:.1f}%")
 
         cv_skills_md = ", ".join(f"`{s}`" for s in result["cv_skills"]) or "*(trống)*"
         st.markdown(f"**Kỹ năng trong CV:** {cv_skills_md}")
 
-        st.markdown("### Đề xuất từ Gemini (có trích dẫn tin tuyển dụng)")
+        st.markdown("### Đề xuất & lộ trình từ Gemini (có trích dẫn tin tuyển dụng)")
         st.markdown(result["advice_markdown"])
 
         if result["missing_skills"]:
-            st.markdown("### Bảng kỹ năng còn thiếu theo mức độ nhu cầu")
+            st.markdown("### Top kỹ năng còn thiếu theo nhu cầu thực tế")
+            top_missing = result["missing_skills"][:12]
             df_gap = pd.DataFrame(
                 [
                     {
                         "Kỹ năng còn thiếu": m["skill_name"],
-                        "Số tin yêu cầu": f"{m['demand_count']} / {result['retrieved_count']}",
+                        "Số tin yêu cầu": m["demand_count"],
+                        "Hiển thị": f"{m['demand_count']} / {result['retrieved_count']}",
                         "Tỷ lệ (%)": m["demand_share_pct"],
                         "Trích dẫn": ", ".join(f"[{i}]" for i in m["supporting_job_indices"]),
                     }
-                    for m in result["missing_skills"][:15]
+                    for m in top_missing
                 ]
             )
-            st.dataframe(df_gap, use_container_width=True, hide_index=True)
+            col_gap_chart, col_gap_tbl = st.columns([3, 2])
+            with col_gap_chart:
+                chart_gap = (
+                    alt.Chart(df_gap)
+                    .mark_bar(color="#e45756")
+                    .encode(
+                        x=alt.X(
+                            "Tỷ lệ (%):Q",
+                            title="Tỷ lệ tin yêu cầu (%)",
+                            scale=alt.Scale(domain=[0, 100]),
+                        ),
+                        y=alt.Y("Kỹ năng còn thiếu:N", sort="-x", title="Kỹ năng"),
+                        tooltip=["Kỹ năng còn thiếu", "Hiển thị", "Tỷ lệ (%)", "Trích dẫn"],
+                    )
+                    .properties(height=max(240, 32 * len(df_gap)))
+                )
+                st.altair_chart(chart_gap, use_container_width=True)
+            with col_gap_tbl:
+                st.dataframe(
+                    df_gap[["Kỹ năng còn thiếu", "Hiển thị", "Tỷ lệ (%)", "Trích dẫn"]],
+                    use_container_width=True,
+                    hide_index=True,
+                )
 
         st.markdown("### Căn cứ trích dẫn từ tin tuyển dụng thật")
         for c in result["citations"]:

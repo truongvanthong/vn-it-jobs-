@@ -15,6 +15,8 @@ COPY src/__init__.py ./src/__init__.py
 COPY src/config.py ./src/config.py
 COPY src/db/__init__.py ./src/db/__init__.py
 COPY src/db/connection.py ./src/db/connection.py
+COPY src/ingestion/__init__.py ./src/ingestion/__init__.py
+COPY src/ingestion/pii.py ./src/ingestion/pii.py
 COPY src/parsing ./src/parsing
 COPY src/rag ./src/rag
 COPY src/api ./src/api
