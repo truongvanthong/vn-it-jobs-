@@ -482,7 +482,7 @@ export function MarketOverview({
           ) : (
             <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500 dark:border-white/10 dark:text-zinc-400">
               Hiện có <strong>0 / {salaryData?.total_jobs ?? 0} tin</strong> công bố lương trong bộ
-              lọc này (các tập đoàn FDI trên SmartRecruiters thường ẩn mức lương trên ATS công
+              lọc này (các tập đoàn FDI trên SmartRecruiters và Greenhouse thường ẩn mức lương trên ATS công
               khai).
             </div>
           )}

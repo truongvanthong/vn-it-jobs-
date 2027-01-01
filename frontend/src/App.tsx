@@ -140,7 +140,7 @@ export default function App() {
       </main>
 
       <footer className="mt-10 border-t border-slate-200/80 py-6 text-center text-xs text-slate-500 dark:border-white/[0.06] dark:text-zinc-500">
-        VN IT Job Market Data Platform · Official Public APIs (SmartRecruiters, Jobicy) · dbt Star
+        VN IT Job Market Data Platform · Official Public APIs (SmartRecruiters, Jobicy, Greenhouse) · dbt Star
         Schema · Qdrant + Gemini RAG
       </footer>
     </div>
