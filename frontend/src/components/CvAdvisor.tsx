@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -41,6 +42,7 @@ export function CvAdvisor({ isDark }: CvAdvisorProps) {
   const [manualText, setManualText] = useState(DEFAULT_CV_TEXT);
   const [showPreview, setShowPreview] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
 
   const [targetRole, setTargetRole] = useState("");
   const [remoteMode, setRemoteMode] = useState<"all" | "onsite" | "remote">("all");
@@ -60,6 +62,10 @@ export function CvAdvisor({ isDark }: CvAdvisorProps) {
   }, []);
 
   const handleFileSelected = async (file: File) => {
+    if (!privacyAccepted) {
+      setError("Vui lòng đọc cảnh báo quyền riêng tư và tick xác nhận trước khi tải lên file CV.");
+      return;
+    }
     setError(null);
     setParsingFile(true);
     try {
@@ -192,29 +198,99 @@ export function CvAdvisor({ isDark }: CvAdvisorProps) {
 
         {inputMode === "file" ? (
           <div className="space-y-4">
+            {/* Pre-upload Privacy Notice & Consent */}
+            <div
+              role="note"
+              aria-label="Cảnh báo quyền riêng tư trước khi tải CV"
+              className="rounded-xl border border-amber-300/90 bg-amber-50/80 p-4 text-xs text-amber-950 dark:border-amber-500/35 dark:bg-amber-500/10 dark:text-amber-100"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <div className="space-y-1.5">
+                  <div className="font-semibold text-amber-900 dark:text-amber-200">
+                    Cảnh báo quyền riêng tư trước khi tải lên CV
+                  </div>
+                  <ul className="list-disc space-y-1 pl-4 leading-relaxed text-amber-900/90 dark:text-amber-100/90">
+                    <li>
+                      File CV chỉ được đọc trong bộ nhớ tạm để trích xuất kỹ năng và tự động ẩn
+                      Email / SĐT Việt Nam; hệ thống <strong>không lưu file vào cơ sở dữ liệu</strong>.
+                    </li>
+                    <li>
+                      Bộ lọc tự động <strong>không đảm bảo ẩn 100%</strong> mọi dữ liệu cá nhân
+                      (họ tên, địa chỉ nhà, số CCCD, liên kết cá nhân, thông tin bảo mật công ty).
+                    </li>
+                    <li>
+                      Nội dung sau khi ẩn Email/SĐT sẽ được gửi tới{" "}
+                      <strong>Google Gemini API</strong> khi bạn bấm phân tích. Khuyến nghị xóa
+                      thông tin nhạy cảm trước khi tải lên.
+                    </li>
+                  </ul>
+
+                  <label
+                    htmlFor="cv-privacy-consent"
+                    className="mt-2.5 flex cursor-pointer items-start gap-2 rounded-lg border border-amber-300/70 bg-white/80 px-3 py-2 text-xs font-medium text-slate-800 dark:border-amber-500/30 dark:bg-zinc-900/80 dark:text-zinc-100"
+                  >
+                    <input
+                      id="cv-privacy-consent"
+                      type="checkbox"
+                      checked={privacyAccepted}
+                      onChange={(e) => {
+                        setPrivacyAccepted(e.target.checked);
+                        if (e.target.checked) setError(null);
+                      }}
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-amber-400 text-indigo-600 accent-indigo-600 focus:ring-indigo-500"
+                    />
+                    <span>
+                      Tôi đã đọc cảnh báo quyền riêng tư và xác nhận CV không chứa thông tin nhạy
+                      cảm cần bảo mật (CCCD, địa chỉ nhà, tài liệu mật).
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
             <div
               onDragOver={(e) => {
                 e.preventDefault();
-                setDragOver(true);
+                if (privacyAccepted) setDragOver(true);
               }}
               onDragLeave={() => setDragOver(false)}
               onDrop={(e) => {
                 e.preventDefault();
                 setDragOver(false);
+                if (!privacyAccepted) {
+                  setError(
+                    "Vui lòng đọc cảnh báo quyền riêng tư và tick xác nhận trước khi tải lên file CV.",
+                  );
+                  return;
+                }
                 const dropped = e.dataTransfer.files?.[0];
                 if (dropped) void handleFileSelected(dropped);
               }}
-              onClick={() => fileInputRef.current?.click()}
-              className={`cursor-pointer rounded-2xl border-2 border-dashed p-7 text-center transition ${
-                dragOver
-                  ? "border-indigo-500 bg-indigo-50/60 dark:bg-indigo-500/10"
-                  : "border-slate-300 bg-slate-50/60 hover:border-indigo-400 hover:bg-indigo-50/30 dark:border-white/15 dark:bg-zinc-900/50 dark:hover:border-indigo-500/50"
+              onClick={() => {
+                if (!privacyAccepted) {
+                  setError(
+                    "Vui lòng đọc cảnh báo quyền riêng tư và tick xác nhận trước khi tải lên file CV.",
+                  );
+                  return;
+                }
+                fileInputRef.current?.click();
+              }}
+              aria-disabled={!privacyAccepted}
+              className={`rounded-2xl border-2 border-dashed p-7 text-center transition ${
+                !privacyAccepted
+                  ? "cursor-not-allowed border-slate-200 bg-slate-100/70 opacity-65 dark:border-white/10 dark:bg-zinc-900/35"
+                  : dragOver
+                    ? "cursor-pointer border-indigo-500 bg-indigo-50/60 dark:bg-indigo-500/10"
+                    : "cursor-pointer border-slate-300 bg-slate-50/60 hover:border-indigo-400 hover:bg-indigo-50/30 dark:border-white/15 dark:bg-zinc-900/50 dark:hover:border-indigo-500/50"
               }`}
             >
               <input
                 ref={fileInputRef}
                 type="file"
                 accept=".pdf,.docx,.txt,.md"
+                disabled={!privacyAccepted}
+                aria-label="Chọn file CV để tải lên"
                 className="hidden"
                 onChange={(e) => {
                   const chosen = e.target.files?.[0];
@@ -234,7 +310,9 @@ export function CvAdvisor({ isDark }: CvAdvisorProps) {
                     <Upload className="h-5 w-5" />
                   </div>
                   <div className="text-sm font-semibold text-slate-800 dark:text-zinc-100">
-                    Kéo thả file CV vào đây hoặc bấm để chọn file
+                    {privacyAccepted
+                      ? "Kéo thả file CV vào đây hoặc bấm để chọn file"
+                      : "Tick xác nhận quyền riêng tư ở trên để mở khóa tải file CV"}
                   </div>
                   <div className="text-xs text-slate-500 dark:text-zinc-400">
                     Hỗ trợ PDF (có text), Word (.docx kể cả bảng), TXT, MD · Tối đa 5 MB
