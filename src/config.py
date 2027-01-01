@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     qdrant_url: str = Field(default="http://qdrant:6333", alias="QDRANT_URL")
     qdrant_api_key: str | None = Field(default=None, alias="QDRANT_API_KEY")
     qdrant_collection: str = Field(default="vn_it_jobs", alias="QDRANT_COLLECTION")
+    rag_rate_limit_llm_requests: int = Field(default=10, alias="RAG_RATE_LIMIT_LLM_REQUESTS")
+    rag_rate_limit_light_requests: int = Field(default=30, alias="RAG_RATE_LIMIT_LIGHT_REQUESTS")
+    rag_rate_limit_window_seconds: int = Field(default=60, alias="RAG_RATE_LIMIT_WINDOW_SECONDS")
 
     @property
     def postgres_dsn(self) -> str:

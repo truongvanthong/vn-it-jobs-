@@ -1,8 +1,10 @@
+import logging
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
+from src.api.rate_limit import SlidingWindowRateLimiter, enforce_rate_limit
 from src.api.repository import WarehouseRepository
 from src.api.schemas import (
     HealthResponse,
@@ -25,16 +27,19 @@ from src.rag.schemas import (
     SkillGapResponse,
 )
 
+logger = logging.getLogger(__name__)
+
 app = FastAPI(
     title="VN IT Job Market Data Platform API",
-    version="0.3.0",
+    version="0.3.1",
     description=(
         "REST API serving Vietnam IT job market analytics and RAG CV skill-gap advisor "
         "(supports PDF/DOCX/TXT/MD CV upload with in-memory PII redaction)."
     ),
 )
 
-_cors_raw = Settings().cors_origins.strip()
+_boot_settings = Settings()
+_cors_raw = _boot_settings.cors_origins.strip()
 _cors_list = ["*"] if _cors_raw == "*" else [o.strip() for o in _cors_raw.split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
@@ -42,6 +47,15 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
+)
+
+rag_llm_rate_limiter = SlidingWindowRateLimiter(
+    max_requests=_boot_settings.rag_rate_limit_llm_requests,
+    window_seconds=_boot_settings.rag_rate_limit_window_seconds,
+)
+rag_light_rate_limiter = SlidingWindowRateLimiter(
+    max_requests=_boot_settings.rag_rate_limit_light_requests,
+    window_seconds=_boot_settings.rag_rate_limit_window_seconds,
 )
 
 
@@ -57,6 +71,14 @@ def get_repository(settings: Annotated[Settings, Depends(get_settings)]) -> Ware
     return WarehouseRepository(settings)
 
 
+def enforce_rag_light_rate_limit(request: Request) -> None:
+    enforce_rate_limit(request, rag_light_rate_limiter, scope="rag_light")
+
+
+def enforce_rag_llm_rate_limit(request: Request) -> None:
+    enforce_rate_limit(request, rag_llm_rate_limiter, scope="rag_llm")
+
+
 def get_rag_advisor(
     settings: Annotated[Settings, Depends(get_settings)],
     extractor: Annotated[SkillExtractor, Depends(get_skill_extractor)],
@@ -64,12 +86,12 @@ def get_rag_advisor(
     if not settings.gemini_api_key:
         raise HTTPException(
             status_code=503,
-            detail="RAG is not configured: missing GEMINI_API_KEY.",
+            detail="RAG service is not configured.",
         )
     if not settings.qdrant_url:
         raise HTTPException(
             status_code=503,
-            detail="RAG is not configured: missing QDRANT_URL.",
+            detail="RAG service is not configured.",
         )
     llm_client = GeminiRagClient(
         api_key=settings.gemini_api_key,
@@ -166,7 +188,11 @@ def stats_locations(
     return repo.get_locations_stats(country=country, is_remote=is_remote)
 
 
-@app.get("/rag/status", response_model=RagStatusResponse)
+@app.get(
+    "/rag/status",
+    response_model=RagStatusResponse,
+    dependencies=[Depends(enforce_rag_light_rate_limit)],
+)
 def rag_status(settings: SettingsDep) -> RagStatusResponse:
     gemini_ok = bool(settings.gemini_api_key and settings.gemini_api_key.strip())
     qdrant_ok = False
@@ -177,10 +203,11 @@ def rag_status(settings: SettingsDep) -> RagStatusResponse:
             store = build_vector_store(settings, timeout=5.0)
             vectors = store.count_vectors()
             qdrant_ok = True
-        except Exception as exc:
-            detail = f"Qdrant unreachable: {exc}"
+        except Exception:
+            logger.exception("Vector store health check failed in /rag/status")
+            detail = "Vector store unavailable."
     else:
-        detail = "QDRANT_URL not configured"
+        detail = "Vector store is not configured."
 
     return RagStatusResponse(
         enabled=gemini_ok and qdrant_ok and vectors > 0,
@@ -194,7 +221,11 @@ def rag_status(settings: SettingsDep) -> RagStatusResponse:
     )
 
 
-@app.post("/rag/parse-cv", response_model=ParsedCVResponse)
+@app.post(
+    "/rag/parse-cv",
+    response_model=ParsedCVResponse,
+    dependencies=[Depends(enforce_rag_light_rate_limit)],
+)
 async def rag_parse_cv(
     extractor: ExtractorDep,
     file: Annotated[UploadFile, File(description="CV file (.pdf, .docx, .txt, .md, max 5 MB)")],
@@ -208,6 +239,12 @@ async def rag_parse_cv(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Unexpected error while parsing uploaded CV")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to process uploaded CV file.",
+        ) from exc
 
     return ParsedCVResponse(
         filename=parsed.filename,
@@ -220,7 +257,11 @@ async def rag_parse_cv(
     )
 
 
-@app.post("/rag/skill-gap", response_model=SkillGapResponse)
+@app.post(
+    "/rag/skill-gap",
+    response_model=SkillGapResponse,
+    dependencies=[Depends(enforce_rag_llm_rate_limit)],
+)
 def rag_skill_gap(payload: SkillGapRequest, advisor: AdvisorDep) -> SkillGapResponse:
     sanitized_request = payload.model_copy(update={"cv_text": scrub_text_pii(payload.cv_text)})
     try:
@@ -228,13 +269,18 @@ def rag_skill_gap(payload: SkillGapRequest, advisor: AdvisorDep) -> SkillGapResp
     except HTTPException:
         raise
     except Exception as exc:
+        logger.exception("RAG analysis failed in /rag/skill-gap")
         raise HTTPException(
             status_code=502,
-            detail=f"RAG analysis failed: {exc}",
+            detail="RAG analysis is temporarily unavailable. Please try again later.",
         ) from exc
 
 
-@app.post("/rag/skill-gap-file", response_model=SkillGapResponse)
+@app.post(
+    "/rag/skill-gap-file",
+    response_model=SkillGapResponse,
+    dependencies=[Depends(enforce_rag_llm_rate_limit)],
+)
 async def rag_skill_gap_file(
     advisor: AdvisorDep,
     extractor: ExtractorDep,
@@ -253,6 +299,12 @@ async def rag_skill_gap_file(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Unexpected error while parsing CV in /rag/skill-gap-file")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to process uploaded CV file.",
+        ) from exc
 
     req = SkillGapRequest(
         cv_text=parsed.redacted_text,
@@ -266,7 +318,8 @@ async def rag_skill_gap_file(
     except HTTPException:
         raise
     except Exception as exc:
+        logger.exception("RAG analysis failed in /rag/skill-gap-file")
         raise HTTPException(
             status_code=502,
-            detail=f"RAG analysis failed: {exc}",
+            detail="RAG analysis is temporarily unavailable. Please try again later.",
         ) from exc
