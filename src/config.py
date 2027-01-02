@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     trusted_client_ip_header: str = Field(
         default="true-client-ip", alias="TRUSTED_CLIENT_IP_HEADER"
     )
-    trusted_proxy_hops: int = Field(default=2, alias="TRUSTED_PROXY_HOPS")
+    trusted_proxy_hops: int = Field(default=3, alias="TRUSTED_PROXY_HOPS")
 
     @property
     def effective_client_ip_strategy(self) -> str:

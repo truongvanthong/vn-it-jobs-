@@ -239,19 +239,14 @@ def enforce_rate_limit(
         trusted_header=settings.trusted_client_ip_header,
         trusted_proxy_hops=settings.trusted_proxy_hops,
     )
-    logger.info(
-        "rag_rate_limit scope=%s strategy=%s resolved_ip=%s remote=%s "
-        "true_client_ip=%s cf_connecting_ip=%s xff=%s",
-        scope,
-        strategy,
-        client_ip,
-        request.client.host if request.client else None,
-        request.headers.get("true-client-ip"),
-        request.headers.get("cf-connecting-ip"),
-        request.headers.get("x-forwarded-for"),
-    )
     allowed, retry_after = limiter.check(f"{scope}:{client_ip}")
     if not allowed:
+        logger.warning(
+            "rag_rate_limit_blocked scope=%s strategy=%s retry_after=%ds",
+            scope,
+            strategy,
+            retry_after,
+        )
         raise HTTPException(
             status_code=429,
             detail="Too many requests to RAG endpoint. Please try again later.",

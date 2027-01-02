@@ -106,21 +106,21 @@ def test_spoofed_x_forwarded_for_cannot_bypass_rate_limit_in_direct_or_render_mo
             )
             assert other.status_code == 200
 
-        # Case C: Rightmost XFF hop mode (attacker prepends multiple fake IPs on left)
+        # Case C: Rightmost XFF hop mode matching live Render 3-hop right chain
+        # Observed on Render: "<spoofed>, <real_ip>, <cf_edge 172.71.x.x>, <render 10.x.x.x>"
         tight_xff = SlidingWindowRateLimiter(max_requests=2, window_seconds=60)
         api_main.app.dependency_overrides[api_main.get_settings] = lambda: Settings(
             GEMINI_API_KEY="fake",
             QDRANT_URL="",
             CLIENT_IP_STRATEGY="xff_rightmost",
-            TRUSTED_PROXY_HOPS=2,
+            TRUSTED_PROXY_HOPS=3,
         )
         with patch.object(api_main, "rag_light_rate_limiter", tight_xff):
             client = TestClient(api_main.app)
-            # Proxy always appends "<real_ip>, <edge_ip>" at the right
             spoof_chains = [
-                "10.0.0.1, 203.0.113.77, 172.70.10.1",
-                "10.0.0.2, 10.0.0.3, 203.0.113.77, 172.70.10.2",
-                "10.0.0.4, 203.0.113.77, 172.70.10.3",
+                "198.51.100.1, 203.0.113.77, 172.71.218.233, 10.29.146.174",
+                "198.51.100.2, 198.51.100.3, 203.0.113.77, 172.71.218.100, 10.24.196.205",
+                "198.51.100.4, 203.0.113.77, 172.71.218.150, 10.30.252.94",
             ]
             statuses = [
                 client.get("/rag/status", headers={"X-Forwarded-For": chain}).status_code

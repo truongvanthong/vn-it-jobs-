@@ -21,5 +21,13 @@ services:
         value: memory
       - key: QDRANT_COLLECTION
         value: vn_it_jobs
+      - key: CLIENT_IP_STRATEGY
+        value: header
+      - key: TRUSTED_CLIENT_IP_HEADER
+        value: true-client-ip
+      - key: TRUSTED_PROXY_HOPS
+        value: "3"
+      - key: RAG_DAILY_LLM_LIMIT
+        value: "200"
       - key: TZ
         value: Asia/Ho_Chi_Minh
