@@ -14,7 +14,7 @@ from fastapi import HTTPException, Request
 
 from src.config import Settings
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("uvicorn.error")
 
 
 def _parse_valid_ip(raw: str | None) -> str | None:
