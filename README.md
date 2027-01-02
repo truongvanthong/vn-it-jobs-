@@ -1,16 +1,25 @@
 # VN IT Job Market Data Platform
 
-Nền tảng dữ liệu tự động thu thập tin tuyển dụng IT tại Việt Nam hằng ngày từ các **Official Public APIs hợp lệ**, làm sạch dữ liệu (lương, kỹ năng, địa điểm, chống trùng), lưu kho theo **Star Schema** bằng `PostgreSQL + dbt-core`, lập lịch & giám sát bằng `Apache Airflow` / `GitHub Actions`, tích hợp **AI CV Advisor (RAG: Qdrant + Gemini + Upload PDF/DOCX)**, và phục vụ qua `FastAPI` + `React + TypeScript + Tailwind Web App` (Dark Analytics ↔ Clean Light SaaS).
+[![License: MIT](https://img.shields.io/badge/License-MIT-indigo.svg)](LICENSE)
+
+Nền tảng **Data Engineering end-to-end** tự động thu thập tin tuyển dụng IT tại Việt Nam hằng ngày từ **3 Official Public APIs hợp lệ** (`SmartRecruiters`, `Jobicy`, `Greenhouse`), xây dựng pipeline **idempotent** chuẩn hóa kỹ năng & địa điểm theo **Star Schema (`PostgreSQL + dbt-core`, 75 data quality tests)**, giám sát vận hành (`Apache Airflow` / `GitHub Actions` đọc thật từ `run_results.json`), và phục vụ **phân tích nhu cầu kỹ năng + AI CV Skill-Gap Advisor (RAG: Qdrant + Gemini)** qua `FastAPI` + `React/TypeScript/Tailwind`.
+
+![VN IT Jobs — Dark Analytics Dashboard](docs/images/dashboard-dark.png)
+
+<details>
+<summary>Xem thêm giao diện Clean Light SaaS (hỗ trợ chuyển đổi Dark / Light trực tiếp)</summary>
+
+![VN IT Jobs — Clean Light SaaS Dashboard](docs/images/dashboard-light.png)
+
+</details>
 
 ## Demo trực tuyến (\$0/tháng — Free Tier Stack)
-
-[![License: MIT](https://img.shields.io/badge/License-MIT-indigo.svg)](LICENSE)
 
 - **Web App (React + TypeScript + Tailwind + Dark/Light Mode — Vercel):** https://vn-it-jobs.vercel.app/
 - **FastAPI Swagger UI (Render Free):** https://vn-it-jobs-api.onrender.com/docs
 - **FastAPI Health Check:** https://vn-it-jobs-api.onrender.com/health
 - **RAG Vector Status (Qdrant + Gemini):** https://vn-it-jobs-api.onrender.com/rag/status
-- **GitHub Actions CI & Daily Pipeline:** https://github.com/truongvanthong/vn-it-jobs-/actions
+- **GitHub Actions CI & Daily Pipeline:** https://github.com/truongvanthong/vn-it-jobs/actions
 
 *(Lưu ý: FastAPI chạy trên Render Free sẽ ngủ sau 15 phút không có truy cập; lần mở đầu tiên có thể mất ~30–45 giây để khởi động lại.)*
 
@@ -18,10 +27,10 @@ Nền tảng dữ liệu tự động thu thập tin tuyển dụng IT tại Vi�
 
 ## 1. Bài toán & Mục tiêu
 
-- Thu thập tin tuyển dụng IT tại Việt Nam hằng ngày **tuân thủ 100% `robots.txt` và Điều khoản sử dụng (ToS)** (không vượt CAPTCHA, không đăng nhập, không lưu PII của người tuyển dụng).
-- Chuẩn hóa dữ liệu nhiễu ngoài thực tế (21 cách viết địa điểm khác nhau cho vài tỉnh/thành, nhiều định dạng lương & tiền tệ, trích xuất kỹ năng tránh nhầm lẫn `Java`/`JavaScript`, `C`/`C++`/`C#`, `R`, `Go`).
-- Đảm bảo pipeline **idempotent** (chạy lại trong cùng ngày không tạo bản ghi trùng), có kiểm thử tự động (`pytest`, `dbt test`, TypeScript/Vite build trên GitHub Actions CI) và phát hiện bất thường.
-- Phục vụ phân tích xu hướng kỹ năng, mức lương (hiển thị minh bạch cỡ mẫu công bố lương), địa điểm tuyển dụng, tra cứu tin và phân tích kỹ năng còn thiếu từ file CV (`PDF`, `DOCX`, `TXT`, `MD`) có trích dẫn tin tuyển dụng thật qua REST API và Web App.
+- **Pipeline dữ liệu tự động, tuân thủ 100% `robots.txt` và ToS:** thu thập hằng ngày từ 3 Official Public APIs (không vượt CAPTCHA, không đăng nhập, ẩn toàn bộ PII trước khi lưu `raw`).
+- **Chuẩn hóa dữ liệu kỹ thuật & địa điểm ngoài thực tế:** chuẩn hóa 21 biến thể tên tỉnh/thành về bộ địa điểm chuẩn; trích xuất **70 kỹ năng IT** qua từ điển YAML tránh nhầm lẫn `Java`/`JavaScript`, `C`/`C++`/`C#`, `R`, `Go`; xây dựng Star Schema kiểm thử bằng 75 rule `dbt test`.
+- **Vận hành tin cậy (Idempotent & Observable):** chạy lại trong cùng ngày không sinh bản ghi trùng (`ON CONFLICT DO NOTHING`), tự đọc số model/test pass/fail thật từ dbt `run_results.json` để ghi `ops.pipeline_runs` (`status='failed'` nếu `dbt test` lỗi), phát hiện bất thường và bảo vệ API `/rag/*` bằng rate limit chống giả mạo IP + hạn mức tổng theo ngày cho Gemini.
+- **Phục vụ phân tích nhu cầu kỹ năng & định hướng CV:** biểu đồ Top kỹ năng, xu hướng kỹ năng theo tuần, phân bố địa điểm, tra cứu tin tuyển dụng và đối chiếu kỹ năng còn thiếu từ file CV (`PDF`, `DOCX`, `TXT`, `MD`) có trích dẫn tin thật. *(Ghi chú: do đa số ATS công khai tại VN không công bố lương — hiện chỉ `1/170` tin có mức lương rõ ràng — dự án tập trung vào chất lượng pipeline và phân tích kỹ năng, còn phần lương chỉ mang tính tham khảo và luôn hiển thị cỡ mẫu minh bạch.)*
 
 ---
 
@@ -147,7 +156,7 @@ npm run dev
 
 ### Chạy kiểm thử offline & đối chiếu SQL
 ```powershell
-# Backend lint + 68 unit tests (offline, không gọi mạng)
+# Backend lint + 70 unit tests (offline, không gọi mạng)
 docker compose run --rm --no-deps app ruff check src tests airflow/dags scripts/reconcile_phase5.py
 docker compose run --rm --no-deps app pytest -v
 
@@ -198,7 +207,7 @@ Dữ liệu kiểm chứng thực tế ngày **`2027-01-01`** trên đầy đủ
   - `greenhouse`: **`27`** tin (`0` tin công bố lương; gồm Axon, WorldQuant, NAVER Vietnam)
   - `jobicy`: **`17`** tin (`1` tin công bố lương; gộp `14` tin snapshot `2027-01-01` và `3` tin còn active từ snapshot `2026-12-31`)
 - **Tổng kho dữ liệu `marts` sau kiểm chứng:** **`170`** tin hợp lệ (`fact_job_posting`), **`16`** công ty (`dim_company`), **`7`** địa điểm chuẩn (`dim_location`), **`70`** kỹ năng (`dim_skill`), **`815`** liên kết tin–kỹ năng (`bridge_job_skill`).
-- **Kiểm thử tự động:** `68/68 pytest` pass (3 adapters, parser lương/kỹ năng, PII scrubbing, CV PDF/DOCX reader, RAG + rate limit + safe error handling, dbt `run_results.json` report), `2/2 vitest` pass (cảnh báo quyền riêng tư trước khi upload CV), `75/75 dbt test` pass (`11/11` models), `ruff check` sạch lỗi, `tsc --noEmit` + `vite build` sạch lỗi, `scripts/reconcile_phase5.py` khớp 100% (`total_jobs=170`, `disclosed_salary=1`, `top_skills_matched=10`, `locations_matched=7`).
+- **Kiểm thử tự động:** `70/70 pytest` pass (3 adapters, parser lương/kỹ năng, PII scrubbing, CV PDF/DOCX reader, RAG + rate limit chống giả mạo IP + hạn mức Gemini tổng theo ngày + safe error handling, dbt `run_results.json` report), `2/2 vitest` pass (cảnh báo quyền riêng tư trước khi upload CV), `75/75 dbt test` pass (`11/11` models), `ruff check` sạch lỗi, `tsc --noEmit` + `vite build` sạch lỗi, `scripts/reconcile_phase5.py` khớp 100% (`total_jobs=170`, `disclosed_salary=1`, `top_skills_matched=10`, `locations_matched=7`).
 
 ---
 
@@ -214,6 +223,7 @@ Dữ liệu kiểm chứng thực tế ngày **`2027-01-01`** trên đầy đủ
 8. **Qdrant Cloud yêu cầu thẻ tín dụng & Gemini Free Tier 429 (`100 embed req/min`):** Qdrant Cloud yêu cầu thêm thẻ cho Free Cluster; khi chạy index 142 tin qua Gemini Embedding Free Tier gặp lỗi `429 RESOURCE_EXHAUSTED` sau 100 request đầu tiên. → **Xử lý:** Dùng `PostgresBackedQdrantStore` (lưu bền vững `raw.job_embeddings` trên Neon Free và tìm kiếm bằng `QdrantClient(":memory:")`, **\$0 không cần thẻ**), thêm checkpoint lưu từng cụm 45 tin và tự đọc thời gian chờ `retry in Xs` từ thông báo 429 của Gemini (embed thành công `142/142` vector trong 2 phút).
 9. **`gemini-2.5-flash` trả `404 NOT_FOUND` cho tài khoản mới:** Khi test trực tiếp tab RAG trên production, API báo model `gemini-2.5-flash` không còn khả dụng cho user mới và khuyến nghị `gemini-3.5-flash-lite`. → **Xử lý:** Cập nhật mặc định sang `gemini-3.5-flash-lite` trên Render và trong repo.
 10. **Nâng cấp giao diện từ Streamlit lên React + Tailwind trên Vercel:** Giao diện Streamlit ban đầu thiếu linh hoạt về thẩm mỹ và trải nghiệm SaaS. → **Xử lý:** Bổ sung `CORSMiddleware` cho FastAPI, xây dựng `frontend/` bằng Vite + React + TypeScript + Tailwind + Recharts có chế độ chuyển đổi **Dark Analytics ↔ Clean Light SaaS**, deploy miễn phí trên Vercel và gỡ bỏ hoàn toàn Streamlit khỏi codebase.
+11. **Chống vượt rate limit bằng `X-Forwarded-For` giả trên Render:** Đọc phần tử đầu tiên của `X-Forwarded-For` cho phép client tự chèn IP giả để né giới hạn. → **Xử lý:** Kiểm chứng trực tiếp header thật trong Render Logs (`True-Client-IP` và `CF-Connecting-IP` được Cloudflare/Render ghi đè bằng IP thật của client; chuỗi `X-Forwarded-For` có 3 phần tử proxy phía phải `<real_ip>, <cf_edge>, <render_internal>`), chuyển sang đọc header tin cậy do proxy ghi đè (`True-Client-IP`, cấu hình `CLIENT_IP_STRATEGY=header`) kết hợp hạn mức tổng theo ngày độc lập IP lưu bền vững tại `ops.rag_daily_usage` trên PostgreSQL.
 
 ---
 
