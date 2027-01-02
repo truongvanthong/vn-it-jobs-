@@ -4,7 +4,13 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.api.rate_limit import SlidingWindowRateLimiter, enforce_rate_limit
+from src.api.rate_limit import (
+    DailyQuotaLimiter,
+    PostgresDailyQuotaLimiter,
+    SlidingWindowRateLimiter,
+    enforce_daily_quota,
+    enforce_rate_limit,
+)
 from src.api.repository import WarehouseRepository
 from src.api.schemas import (
     HealthResponse,
@@ -31,7 +37,7 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="VN IT Job Market Data Platform API",
-    version="0.3.1",
+    version="0.3.2",
     description=(
         "REST API serving Vietnam IT job market analytics and RAG CV skill-gap advisor "
         "(supports PDF/DOCX/TXT/MD CV upload with in-memory PII redaction)."
@@ -57,6 +63,10 @@ rag_light_rate_limiter = SlidingWindowRateLimiter(
     max_requests=_boot_settings.rag_rate_limit_light_requests,
     window_seconds=_boot_settings.rag_rate_limit_window_seconds,
 )
+rag_llm_daily_quota: DailyQuotaLimiter = PostgresDailyQuotaLimiter(
+    settings=_boot_settings,
+    daily_limit=_boot_settings.rag_daily_llm_limit,
+)
 
 
 def get_settings() -> Settings:
@@ -71,12 +81,19 @@ def get_repository(settings: Annotated[Settings, Depends(get_settings)]) -> Ware
     return WarehouseRepository(settings)
 
 
-def enforce_rag_light_rate_limit(request: Request) -> None:
-    enforce_rate_limit(request, rag_light_rate_limiter, scope="rag_light")
+def enforce_rag_light_rate_limit(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> None:
+    enforce_rate_limit(request, rag_light_rate_limiter, scope="rag_light", settings=settings)
 
 
-def enforce_rag_llm_rate_limit(request: Request) -> None:
-    enforce_rate_limit(request, rag_llm_rate_limiter, scope="rag_llm")
+def enforce_rag_llm_rate_limit(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> None:
+    enforce_rate_limit(request, rag_llm_rate_limiter, scope="rag_llm", settings=settings)
+    enforce_daily_quota(rag_llm_daily_quota)
 
 
 def get_rag_advisor(

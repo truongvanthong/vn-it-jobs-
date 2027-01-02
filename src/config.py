@@ -44,6 +44,22 @@ class Settings(BaseSettings):
     rag_rate_limit_llm_requests: int = Field(default=10, alias="RAG_RATE_LIMIT_LLM_REQUESTS")
     rag_rate_limit_light_requests: int = Field(default=30, alias="RAG_RATE_LIMIT_LIGHT_REQUESTS")
     rag_rate_limit_window_seconds: int = Field(default=60, alias="RAG_RATE_LIMIT_WINDOW_SECONDS")
+    rag_daily_llm_limit: int = Field(default=200, alias="RAG_DAILY_LLM_LIMIT")
+    render_env: bool = Field(default=False, alias="RENDER")
+    client_ip_strategy: str = Field(default="auto", alias="CLIENT_IP_STRATEGY")
+    trusted_client_ip_header: str = Field(
+        default="true-client-ip", alias="TRUSTED_CLIENT_IP_HEADER"
+    )
+    trusted_proxy_hops: int = Field(default=2, alias="TRUSTED_PROXY_HOPS")
+
+    @property
+    def effective_client_ip_strategy(self) -> str:
+        raw = self.client_ip_strategy.strip().lower()
+        if raw == "auto":
+            return "header" if self.render_env else "direct"
+        if raw in {"direct", "header", "xff_rightmost"}:
+            return raw
+        return "direct"
 
     @property
     def postgres_dsn(self) -> str:

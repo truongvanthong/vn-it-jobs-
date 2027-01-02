@@ -1,9 +1,14 @@
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
 from src.api import main as api_main
-from src.api.rate_limit import SlidingWindowRateLimiter
+from src.api.rate_limit import (
+    InMemoryDailyQuotaLimiter,
+    PostgresDailyQuotaLimiter,
+    SlidingWindowRateLimiter,
+)
 from src.config import Settings
 from src.rag.schemas import SkillGapRequest, SkillGapResponse
 
@@ -47,75 +52,204 @@ def test_sliding_window_rate_limiter_enforces_limit_and_resets_after_window() ->
     assert limiter.check("rag_llm:1.2.3.4") == (True, 0)
 
 
-def test_rag_endpoints_enforce_rate_limits_with_429_and_retry_after() -> None:
-    tight_llm = SlidingWindowRateLimiter(max_requests=2, window_seconds=60)
-    tight_light = SlidingWindowRateLimiter(max_requests=2, window_seconds=60)
+def test_spoofed_x_forwarded_for_cannot_bypass_rate_limit_in_direct_or_render_modes() -> None:
+    """Prove rotating fake X-Forwarded-For values STILL hits 429 in every strategy."""
+    api_main.app.dependency_overrides[api_main.get_rag_advisor] = lambda: _DummyAdvisor()
+
+    try:
+        # Case A: Direct mode (local / unproxied) ignores ALL X-Forwarded-For headers
+        tight_direct = SlidingWindowRateLimiter(max_requests=2, window_seconds=60)
+        api_main.app.dependency_overrides[api_main.get_settings] = lambda: Settings(
+            GEMINI_API_KEY="fake", QDRANT_URL="", CLIENT_IP_STRATEGY="direct"
+        )
+        with patch.object(api_main, "rag_light_rate_limiter", tight_direct):
+            client = TestClient(api_main.app)
+            assert (
+                client.get("/rag/status", headers={"X-Forwarded-For": "1.1.1.1"}).status_code == 200
+            )
+            assert (
+                client.get("/rag/status", headers={"X-Forwarded-For": "2.2.2.2"}).status_code == 200
+            )
+            blocked = client.get("/rag/status", headers={"X-Forwarded-For": "3.3.3.3"})
+            assert blocked.status_code == 429
+            assert int(blocked.headers["Retry-After"]) >= 1
+
+        # Case B: Render proxy single-header mode (True-Client-IP set by proxy, XFF spoofed)
+        tight_header = SlidingWindowRateLimiter(max_requests=2, window_seconds=60)
+        api_main.app.dependency_overrides[api_main.get_settings] = lambda: Settings(
+            GEMINI_API_KEY="fake",
+            QDRANT_URL="",
+            CLIENT_IP_STRATEGY="header",
+            TRUSTED_CLIENT_IP_HEADER="true-client-ip",
+        )
+        with patch.object(api_main, "rag_llm_rate_limiter", tight_header):
+            client = TestClient(api_main.app)
+            for idx, fake_xff in enumerate(["198.51.100.1", "198.51.100.2", "198.51.100.3"]):
+                resp = client.post(
+                    "/rag/skill-gap",
+                    headers={
+                        "X-Forwarded-For": f"{fake_xff}, 203.0.113.50, 172.70.0.1",
+                        "True-Client-IP": "203.0.113.50",
+                    },
+                    json={"cv_text": "Python SQL Docker Kubernetes", "top_k": 3},
+                )
+                assert resp.status_code == (200 if idx < 2 else 429)
+
+            # Genuine different real IP in True-Client-IP is NOT blocked
+            other = client.post(
+                "/rag/skill-gap",
+                headers={
+                    "X-Forwarded-For": "198.51.100.1, 203.0.113.99, 172.70.0.1",
+                    "True-Client-IP": "203.0.113.99",
+                },
+                json={"cv_text": "Python SQL Docker Kubernetes", "top_k": 3},
+            )
+            assert other.status_code == 200
+
+        # Case C: Rightmost XFF hop mode (attacker prepends multiple fake IPs on left)
+        tight_xff = SlidingWindowRateLimiter(max_requests=2, window_seconds=60)
+        api_main.app.dependency_overrides[api_main.get_settings] = lambda: Settings(
+            GEMINI_API_KEY="fake",
+            QDRANT_URL="",
+            CLIENT_IP_STRATEGY="xff_rightmost",
+            TRUSTED_PROXY_HOPS=2,
+        )
+        with patch.object(api_main, "rag_light_rate_limiter", tight_xff):
+            client = TestClient(api_main.app)
+            # Proxy always appends "<real_ip>, <edge_ip>" at the right
+            spoof_chains = [
+                "10.0.0.1, 203.0.113.77, 172.70.10.1",
+                "10.0.0.2, 10.0.0.3, 203.0.113.77, 172.70.10.2",
+                "10.0.0.4, 203.0.113.77, 172.70.10.3",
+            ]
+            statuses = [
+                client.get("/rag/status", headers={"X-Forwarded-For": chain}).status_code
+                for chain in spoof_chains
+            ]
+            assert statuses == [200, 200, 429]
+    finally:
+        api_main.app.dependency_overrides.clear()
+
+
+def test_global_daily_gemini_quota_blocks_all_ips_and_resets_next_day() -> None:
+    """Global daily limit blocks /rag/skill-gap* even across completely distinct real IPs."""
+    clock = [datetime(2027, 1, 2, 16, 0, 0, tzinfo=UTC)]  # 23:00 Asia/Ho_Chi_Minh
+    daily_quota = InMemoryDailyQuotaLimiter(
+        daily_limit=2, tz_name="Asia/Ho_Chi_Minh", now_fn=lambda: clock[0]
+    )
+    generous_ip = SlidingWindowRateLimiter(max_requests=100, window_seconds=60)
 
     api_main.app.dependency_overrides[api_main.get_rag_advisor] = lambda: _DummyAdvisor()
     api_main.app.dependency_overrides[api_main.get_settings] = lambda: Settings(
-        GEMINI_API_KEY="fake", QDRANT_URL=""
+        GEMINI_API_KEY="fake",
+        QDRANT_URL="",
+        CLIENT_IP_STRATEGY="header",
+        TRUSTED_CLIENT_IP_HEADER="true-client-ip",
     )
 
     try:
         with (
-            patch.object(api_main, "rag_llm_rate_limiter", tight_llm),
-            patch.object(api_main, "rag_light_rate_limiter", tight_light),
+            patch.object(api_main, "rag_llm_rate_limiter", generous_ip),
+            patch.object(api_main, "rag_llm_daily_quota", daily_quota),
         ):
             client = TestClient(api_main.app)
-            headers_a = {"X-Forwarded-For": "203.0.113.10"}
-            headers_b = {"X-Forwarded-For": "203.0.113.20"}
 
-            # 1) /rag/status & /rag/parse-cv share rag_light bucket (max=2)
-            assert client.get("/rag/status", headers=headers_a).status_code == 200
-            assert (
-                client.post(
-                    "/rag/parse-cv",
-                    headers=headers_a,
-                    files={"file": ("cv.txt", b"Python PostgreSQL Docker", "text/plain")},
-                ).status_code
-                == 200
-            )
-            blocked_light = client.get("/rag/status", headers=headers_a)
-            assert blocked_light.status_code == 429
-            assert int(blocked_light.headers["Retry-After"]) >= 1
-            # Different client IP still passes
-            assert client.get("/rag/status", headers=headers_b).status_code == 200
-
-            # 2) /rag/skill-gap & /rag/skill-gap-file share rag_llm bucket (max=2)
-            assert (
-                client.post(
-                    "/rag/skill-gap",
-                    headers=headers_a,
-                    json={"cv_text": "Python SQL Docker Kubernetes", "top_k": 3},
-                ).status_code
-                == 200
-            )
-            assert (
-                client.post(
-                    "/rag/skill-gap-file",
-                    headers=headers_a,
-                    files={"file": ("cv.txt", b"Python SQL Docker", "text/plain")},
-                ).status_code
-                == 200
-            )
-            blocked_llm = client.post(
+            # Request 1 from IP A (/rag/skill-gap) -> 200
+            r1 = client.post(
                 "/rag/skill-gap",
-                headers=headers_a,
+                headers={"True-Client-IP": "198.51.100.10"},
                 json={"cv_text": "Python SQL Docker Kubernetes", "top_k": 3},
             )
-            assert blocked_llm.status_code == 429
-            assert int(blocked_llm.headers["Retry-After"]) >= 1
-            # Different client IP still passes
-            assert (
-                client.post(
-                    "/rag/skill-gap",
-                    headers=headers_b,
-                    json={"cv_text": "Python SQL Docker Kubernetes", "top_k": 3},
-                ).status_code
-                == 200
+            assert r1.status_code == 200
+
+            # Request 2 from IP B (/rag/skill-gap-file) -> 200 (global daily limit = 2 reached)
+            r2 = client.post(
+                "/rag/skill-gap-file",
+                headers={"True-Client-IP": "198.51.100.20"},
+                files={"file": ("cv.txt", b"Python SQL Docker", "text/plain")},
             )
+            assert r2.status_code == 200
+
+            # Request 3 from brand-new IP C -> STILL 429 due to global daily quota!
+            r3 = client.post(
+                "/rag/skill-gap",
+                headers={"True-Client-IP": "198.51.100.30"},
+                json={"cv_text": "Python SQL Docker Kubernetes", "top_k": 3},
+            )
+            assert r3.status_code == 429
+            assert "Daily AI analysis quota reached" in r3.json()["detail"]
+            assert int(r3.headers["Retry-After"]) > 0
+
+            # Non-Gemini endpoint (/rag/status) is NOT blocked by Gemini daily quota
+            status_ok = client.get("/rag/status", headers={"True-Client-IP": "198.51.100.30"})
+            assert status_ok.status_code == 200
+
+            # Advance past midnight Asia/Ho_Chi_Minh (17:01 UTC = 00:01 next day VN) -> resets!
+            clock[0] = datetime(2027, 1, 2, 17, 1, 0, tzinfo=UTC)
+            r4 = client.post(
+                "/rag/skill-gap",
+                headers={"True-Client-IP": "198.51.100.30"},
+                json={"cv_text": "Python SQL Docker Kubernetes", "top_k": 3},
+            )
+            assert r4.status_code == 200
     finally:
         api_main.app.dependency_overrides.clear()
+
+
+def test_postgres_daily_quota_atomic_sql_and_fallback() -> None:
+    """Verify PostgresDailyQuotaLimiter handles DB allow, DB exhausted, and DB fallback."""
+    clock = datetime(2027, 1, 2, 10, 0, 0, tzinfo=UTC)
+    settings = Settings(TZ="Asia/Ho_Chi_Minh")
+    limiter = PostgresDailyQuotaLimiter(settings=settings, daily_limit=2, now_fn=lambda: clock)
+
+    class _FakeCur:
+        def __init__(self, row: tuple | None) -> None:
+            self._row = row
+
+        def __enter__(self) -> "_FakeCur":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def execute(self, sql: str, params: tuple = ()) -> None:
+            return None
+
+        def fetchone(self) -> tuple | None:
+            return self._row
+
+    class _FakeConn:
+        def __init__(self, row: tuple | None) -> None:
+            self._row = row
+
+        def __enter__(self) -> "_FakeConn":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def cursor(self) -> _FakeCur:
+            return _FakeCur(self._row)
+
+        def commit(self) -> None:
+            return None
+
+    with patch("src.api.rate_limit.psycopg.connect", return_value=_FakeConn((1,))):
+        assert limiter.consume() == (True, 0)
+
+    # When request_count >= limit, RETURNING returns None -> blocked with Retry-After > 0
+    with patch("src.api.rate_limit.psycopg.connect", return_value=_FakeConn(None)):
+        allowed, retry_after = limiter.consume()
+        assert allowed is False
+        assert retry_after > 0
+
+    # When DB is down, safely falls back to in-memory limiter (limit=2 -> 3rd call blocked)
+    with patch("src.api.rate_limit.psycopg.connect", side_effect=RuntimeError("db down")):
+        assert limiter.consume() == (True, 0)
+        assert limiter.consume() == (True, 0)
+        allowed, retry_after = limiter.consume()
+        assert allowed is False
+        assert retry_after > 0
 
 
 def test_rag_endpoints_never_leak_raw_exception_details() -> None:
@@ -147,7 +281,6 @@ def test_rag_endpoints_never_leak_raw_exception_details() -> None:
         ):
             client = TestClient(api_main.app)
 
-            # /rag/status must not expose raw exception text
             status_resp = client.get("/rag/status")
             assert status_resp.status_code == 200
             status_body = status_resp.json()
@@ -156,7 +289,6 @@ def test_rag_endpoints_never_leak_raw_exception_details() -> None:
             assert secret_marker not in status_resp.text
             assert host_marker not in status_resp.text
 
-            # /rag/skill-gap must return generic 502 without leaking exception text
             gap_resp = client.post(
                 "/rag/skill-gap",
                 json={"cv_text": "Python SQL Docker Kubernetes", "top_k": 3},
@@ -166,7 +298,6 @@ def test_rag_endpoints_never_leak_raw_exception_details() -> None:
             assert host_marker not in gap_resp.text
             assert "RuntimeError" not in gap_resp.text
 
-            # /rag/skill-gap-file must also return generic 502 without leaking exception text
             gap_file_resp = client.post(
                 "/rag/skill-gap-file",
                 files={"file": ("cv.txt", b"Python SQL Docker", "text/plain")},
@@ -175,7 +306,6 @@ def test_rag_endpoints_never_leak_raw_exception_details() -> None:
             assert secret_marker not in gap_file_resp.text
             assert host_marker not in gap_file_resp.text
 
-            # Unexpected internal crash in /rag/parse-cv must return generic 500
             with patch(
                 "src.api.main.parse_cv_upload",
                 side_effect=RuntimeError(f"Crash {secret_marker}"),
